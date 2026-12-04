@@ -20,38 +20,35 @@
 //                   required, so a faithful example implements only one.)
 //     DM-DDB-B    - answer Who-Is with I-Am      (handled by the stack),
 //     DM-DOB-B    - answer Who-Has with I-Have   (handled by the stack),
-//     DM-DCC-B    - respond to DeviceCommunicationControl,
-//     DM-TS-B     - accept TimeSynchronization: a lighting system tells the device
-//                   what time it is, so scheduled scenes line up. (The profile
-//                   says "DM-TS-B or DM-UTC-B"; we do local TimeSync.)
+//     DM-DCC-B    - respond to DeviceCommunicationControl.
 //
-// It does NOT require COV, alarms, scheduling, or trending, so this example leaves
-// those off. (A device that SUPERVISES other lights - writing to them - is a
-// B-LS, a different profile with its own example.)
+// This example also executes TimeSynchronization (DM-TS-B), which B-LD does not
+// require: a lighting system tells the device what time it is, so scheduled
+// scenes line up. It does NOT do COV, alarms, scheduling, or trending. (A device
+// that SUPERVISES other lights - writing to them - is a B-LS, a different
+// profile with its own example.)
 //
-// THE PROFILE FUNCTION: the light does what a lighting system tells it to, the way
+// WHAT A B-LD IS FOR: the light does what a lighting system tells it to, the way
 // cl. 12.54 says a Lighting Output does it. Write Lighting_Command "fadeTo 80% over
 // 2 s" and Present_Value becomes 80 at once (the TARGET) while Tracking_Value - the
 // level the lamp is actually being driven at - walks from where it was to 80 over
-// 2 s, with In_Progress = FADE_ACTIVE until it arrives. Section 1b is that engine:
+// 2 s, with In_Progress = FADE_ACTIVE until it arrives. Section 3 is that engine:
 // every operation of Table 12-67 (fade, ramp, step, warn with egress time, stop,
 // restore/default on, toggles), the halting rules of cl. 12.54.6.1, and the
 // Present_Value special values of Table 12-65. All of it is real BACnet behaviour.
 //
-// WHY THE EXAMPLE RUNS THE ENGINE ITSELF. The customer interface of the CAS BACnet
-// Stack hands a Lighting_Command write to the application as plain numbers
-// (RegisterCallbackSetPropertyLightingCommand) and stops there. The stack's own
-// Lighting Output engine is part of its test-tool interface, which a product does
-// not ship. So a B-LD built on the customer interface implements the timing itself,
-// in its main loop - which is what a real luminaire does anyway, because only it
-// knows how its driver moves.
+// WHY THE EXAMPLE RUNS THE ENGINE ITSELF. The stack decodes Lighting_Command and
+// hands the numbers to the application (RegisterCallbackSetPropertyLightingCommand);
+// the timing is the application's job. So the example runs it in its main loop -
+// which is what a real luminaire does anyway, because only it knows how its
+// driver moves.
 //
-// SIMULATION (labelled as such everywhere it appears - section 1c). There is no
-// lamp or dimming driver on a PC. A few lines stand in for one: the simulated
-// driver follows Tracking_Value, prints a blink when a warn asks for one, and can
-// report a burnt-out lamp (Reliability LAMP_FAILURE) when a Wire Test asks for it
-// through the test-only environment variable BLD_TEST_LAMP_BURNS_OUT. Everything
-// a client sees over BACnet is the real Lighting Output behaviour.
+// THE LAMP SIMULATION (section 4, not BACnet code). There is no lamp or dimming
+// driver on a PC. A few lines stand in for one: the simulated driver follows
+// Tracking_Value, prints a blink when a warn asks for one, and can report a
+// burnt-out lamp (Reliability LAMP_FAILURE) when a test asks for it through the
+// test-only environment variable BLD_TEST_LAMP_BURNS_OUT. Everything a client
+// sees over BACnet is the real Lighting Output behaviour.
 //
 // The objects are exactly the profile's set. Each has a colour name (the
 // convention shared across this example series):
@@ -91,10 +88,10 @@
 #include <chrono>  // the lighting engine's monotonic clock
 #include <math.h>  // fabsf()
 #include <stdio.h>
-#include <stdlib.h> // getenv() - the test-only lamp hook (section 1c)
+#include <stdlib.h> // getenv() - the test-only lamp hook (section 4)
 #include <string.h>
 #include <string>
-#include <time.h>  // F-TIMESYNC: InitSyncedDateTimeFromHost() seeds Local_Date/Local_Time
+#include <time.h>  // InitSyncedDateTimeFromHost() seeds Local_Date/Local_Time (section 9)
 
 #if defined(_WIN32)
 #include <windows.h> // Sleep()
@@ -105,7 +102,7 @@
 using namespace CASBACnetStackExampleConstants;
 
 // -----------------------------------------------------------------------------
-// 0. Lighting constants used only by this example
+// 1. Lighting constants: the Lighting Output's numbers that common/ does not declare
 //
 // The shared common/CASBACnetStackExampleConstants.h carries the values every
 // example needs. The lighting values below are specific to this profile, so they
@@ -185,7 +182,7 @@ static const float LIGHTING_STEP_INCREMENT_MAX = 100.0f;
 // to THIS profile belong in this block.
 
 // -----------------------------------------------------------------------------
-// 1. Example + device configuration
+// 2. Configuration: the device's identity, its objects and their values
 // -----------------------------------------------------------------------------
 static const char* APP_NAME = "BACnet B-LD (Lighting Device) Example - C++";
 static const char* APP_VERSION = "1.3.1";
@@ -203,6 +200,8 @@ static uint32_t g_deviceInstance = 389016;
 //
 // This block is the ship checklist. Every constant below has a note saying what
 // to change it to; nothing here is safe to leave at its example value.
+// The full checklist for a new device:
+//   https://bacnetstack.com/documentation/getting-started/new-device-checklist/
 // -----------------------------------------------------------------------------
 
 // Your BACnet Vendor Identifier. 389 = Chipkin Automation Systems; change this
@@ -211,17 +210,14 @@ static uint32_t g_deviceInstance = 389016;
 // Update VENDOR_NAME below to match.
 static const uint32_t VENDOR_IDENTIFIER = 389;
 
-// The Device object's Object_Name - the DEFAULT one.
-//
-// THIS IS THE ONE THAT WILL BITE YOU. Object_Name must be unique across the
-// whole BACnet internetwork (cl. 12.1.1.4), so it must be per-unit configurable,
-// exactly like the instance. This example takes it at start-up with
-// --deviceName <text> (common/ ParseDeviceNameArg, read into g_deviceName in
-// main()); DEVICE_NAME is only what a unit announces when nobody configured it.
-// Ship two units without --deviceName and BOTH announce the same Object_Name -
-// a spec violation, and a hard BTL failure. In your product, configure the name
-// per unit (a serial number, DIP switches, a config file, or this argument) and
-// change the default below to something that says "not configured yet".
+// The Device object's Object_Name - the DEFAULT one. Object_Name must be unique
+// across the whole BACnet internetwork (cl. 12.1.1.4), so, like the instance, it
+// must be configurable per unit. This example takes it at start-up with
+// --deviceName <text>; DEVICE_NAME is only what a unit announces when nobody
+// configured it, and two such units would share a name, which the standard
+// forbids. In your product, configure the name per unit (a serial number, DIP
+// switches, a config file, or this argument) and change the default below to
+// something that says "not configured yet".
 static const char* DEVICE_NAME = "Chipkin Example B-LD";
 static const char* g_deviceName = DEVICE_NAME; // --deviceName, or the default
 
@@ -233,38 +229,21 @@ static const char* DEVICE_DESCRIPTION =
     "Lighting_Command tells it to, plus DeviceCommunicationControl and time "
     "synchronisation (DM-TS-B).";
 
-// Device identity strings (read by clients, and used to populate I-Am).
-//   VENDOR_NAME - your company name; it must match VENDOR_IDENTIFIER above.
-//   MODEL_NAME  - your model designation. This is what a building operator reads
-//                 to identify your luminaire in a discovery tool.
+// VENDOR_NAME must match VENDOR_IDENTIFIER; MODEL_NAME is what an operator reads
+// to identify your luminaire. Application_Software_Version serves APP_VERSION, and
+// Firmware_Revision serves the stack's version (g_firmwareRevision, set in main()).
 static const char* VENDOR_NAME = "Chipkin Automation Systems";
 static const char* MODEL_NAME = "CAS BACnet Stack Example - B-LD";
-
-// DeviceCommunicationControl password. A management station may include a password
-// with a DeviceCommunicationControl (or ReinitializeDevice) request; the device
-// accepts the command only if it matches. Set to NULL/empty to accept any request
-// (no password required). Change this to your device's secret before shipping.
-static const char* DCC_PASSWORD = "";  // "" = no password required
-
-// Application_Software_Version (12) is just APP_VERSION - one source of
-// truth, so it can never drift from what --version/the startup banner
-// prints (it did drift: this used to be a separate hardcoded "1.0.0"
-// constant nobody updated across several patch releases).
-//
-// Firmware_Revision (44) is meant to name the underlying platform/stack,
-// not this example's own version - built at runtime from the CAS BACnet
-// Stack's own BACnetStack_GetAPIMajorVersion()/etc. (the same 4 calls
-// common/CASExampleHelper.cpp's PrintVersion() already uses for the
-// startup banner's "CAS BACnet Stack version: X.Y.Z.W" line), so it can
-// never go stale either - see g_firmwareRevision below, populated once
-// right after LoadBACnetFunctions() succeeds (those functions are what
-// the version getters themselves are, so they must be loaded first).
 static std::string g_firmwareRevision;
+
+// DeviceCommunicationControl password ("" = accept any request). Change this
+// to your device's secret before shipping. PasswordAccepted() (section 10)
+// checks it.
+static const char* DCC_PASSWORD = "";
 
 // The Network Port object - every BACnet device must have one. It represents
 // the BACnet/IP port this device communicates on.
 static const uint32_t NETWORK_PORT_INSTANCE = 1;       // "Vermilion"
-static const uint32_t MAX_APDU_LENGTH = 1476;          // BACnet/IP APDU length
 
 // BACnet/IP addressing the Network Port reports. The IP address and subnet mask
 // are filled in at start-up from the host's primary interface; the gateway is
@@ -424,7 +403,7 @@ static bool ReadPrioritySlot(const Commandable* commandable, uint32_t propertyId
 }
 
 // -----------------------------------------------------------------------------
-// 1b. The Lighting Output engine - real BACnet behaviour (cl. 12.54)
+// 3. The Lighting Output engine: runs each lighting command over time (cl. 12.54)
 //
 // Everything a client can observe about HOW the light gets to its level lives
 // here: Tracking_Value, In_Progress, Egress_Active, Last_On_Value, and the
@@ -441,8 +420,8 @@ static bool ReadPrioritySlot(const Commandable* commandable, uint32_t propertyId
 // (cl. 12.54.6.1), so one struct holds it: a fade, a ramp, or a warn's egress
 // timer, and the priority slot it belongs to.
 //
-// ON REAL HARDWARE: keep this engine. Replace only section 1c (the Simulation),
-// and feed Tracking_Value to your dimming driver instead of a printf.
+// ON REAL HARDWARE: keep this engine. Replace only section 4 (the lamp
+// simulation), and feed Tracking_Value to your dimming driver instead of a printf.
 // -----------------------------------------------------------------------------
 enum class CommandInProgress {
     None,             // nothing running: Tracking_Value == Present_Value
@@ -579,12 +558,207 @@ static void StartEgress(CommandInProgress kind, uint8_t priority) {
     g_engine.egressDeadlineMilliseconds = NowMilliseconds() + (uint64_t)g_egressTime * 1000;
 }
 
-// Forward declaration - the Simulation's blink lives in section 1c.
+// Forward declaration - the lamp simulation's blink lives in section 4.
 static void SimulationBlinkWarn(uint8_t priority);
 
+// --- The operations of Table 12-67, one function each -----------------------
+// ExecuteLightingOperation() (after these) checks the operation, halts what it
+// overrides, and calls one of them. Each quotes its row of Table 12-67. They run
+// after that halt, so g_engine.trackingValue and Present_Value are the levels
+// the operation starts from.
+
+// STOP "Stops any FADE_TO or RAMP_TO command in progress at the specified
+// priority and writes the current value of Tracking_Value to that slot in the
+// priority array and sets In_Progress to IDLE. Cancels any WARN_RELINQUISH or
+// WARN_OFF command in progress at the specified priority and cancels the
+// blink-warn egress timer. The value in the priority array at the specified
+// priority remains unchanged. If there is no fade, ramp, or warn command
+// currently executing at the specified priority, then this operation is
+// ignored." STOP is the one command that does NOT halt by priority (cl.
+// 12.54.6.1 (a) says "other than STOP").
+static void LightingStop(uint8_t priority) {
+    if (g_engine.command == CommandInProgress::None || g_engine.commandPriority != priority) {
+        printf("Lighting_Command: stop @ priority %u - nothing running at that priority, ignored\n", priority);
+        return;
+    }
+    if (g_engine.command == CommandInProgress::Fade || g_engine.command == CommandInProgress::Ramp) {
+        WriteLightingLevel(priority, g_engine.trackingValue);
+        printf("Lighting_Command: stop @ priority %u - held at %.1f%%\n", priority, g_engine.trackingValue);
+    } else {
+        printf("Lighting_Command: stop @ priority %u - egress timer cancelled, level unchanged\n", priority);
+    }
+    g_engine.command = CommandInProgress::None;
+}
+
+// FADE_TO: "The fade operation is implemented by first writing target-level to
+// the specified slot in the priority array then reevaluating the priority
+// array. After the reevaluation of the priority array, if the provided priority
+// is not the current command priority, this fade operation shall not be
+// executed. Otherwise, the fade operation continues by changing the physical
+// lighting output proportionally from its current value to target-level, over a
+// period of time defined by fade-time."
+//
+// RAMP_TO's row is written the same way but reads "if the provided priority is
+// NOT the current command priority, then the ramp operation continues" - which
+// would ramp the light while a higher priority holds it, contradicting
+// Present_Value's own rule (a ramp's target is the level the light is going to).
+// This example treats RAMP_TO exactly as FADE_TO's row does.
+static void LightingFadeOrRampTo(uint32_t operation, uint8_t priority, float targetLevel,
+                                 uint32_t fadeTimeMilliseconds, float rampRatePercentPerSecond) {
+    const bool isFade = (operation == LIGHTING_OPERATION_FADE_TO);
+    const float fromLevel = g_engine.trackingValue;
+    WriteLightingLevel(priority, targetLevel);
+    const float target = ClampToDimmest(targetLevel);
+    if (CurrentCommandPriority(&g_lightingOutput) != priority) {
+        printf("Lighting_Command: %s %.1f%% @ priority %u - written to the slot, not executed "
+               "(priority %u is in control)\n", LightingOperationName(operation), target, priority,
+               CurrentCommandPriority(&g_lightingOutput));
+        return;
+    }
+    StartTransition(isFade ? CommandInProgress::Fade : CommandInProgress::Ramp, priority, target,
+                    fadeTimeMilliseconds, rampRatePercentPerSecond);
+    if (isFade) {
+        printf("Lighting_Command: fadeTo %.1f%% over %u ms @ priority %u (from %.1f%%)\n",
+               target, fadeTimeMilliseconds, priority, fromLevel);
+    } else {
+        printf("Lighting_Command: rampTo %.1f%% at %.1f%%/s @ priority %u (from %.1f%%)\n",
+               target, rampRatePercentPerSecond, priority, fromLevel);
+    }
+}
+
+// STEP_UP: "writing the Tracking_Value plus step-increment to the specified
+// slot ... If the result of the addition is greater than 100.0%, the value shall
+// be set to 100.0%. If the starting level of Tracking_Value is 0.0%, then this
+// operation is ignored." STEP_ON: "Same as STEP_UP except when Tracking_Value is
+// 0.0%, in which case, 1.0% is written".
+static void LightingStepUp(uint32_t operation, uint8_t priority, float stepIncrement) {
+    const float trackingValue = g_engine.trackingValue;
+    if (trackingValue <= LIGHTING_LEVEL_MIN) {
+        if (operation == LIGHTING_OPERATION_STEP_ON) {
+            WriteLightingLevel(priority, LIGHTING_LEVEL_DIMMEST);
+            printf("Lighting_Command: stepOn from off -> 1.0%% @ priority %u\n", priority);
+        } else {
+            printf("Lighting_Command: stepUp ignored - the light is off\n");
+        }
+        return;
+    }
+    float next = trackingValue + stepIncrement;
+    if (next > LIGHTING_LEVEL_MAX) { next = LIGHTING_LEVEL_MAX; }
+    WriteLightingLevel(priority, next);
+    printf("Lighting_Command: %s %.1f%% -> %.1f%% @ priority %u\n",
+           LightingOperationName(operation), stepIncrement, next, priority);
+}
+
+// STEP_DOWN: "writing the Tracking_Value minus step-increment ... If the result
+// of the subtraction is less than 1.0%, the value shall be set to 1.0%. If the
+// starting level of Tracking_Value is 0.0%, then this operation is ignored."
+// STEP_OFF: "Same as STEP_DOWN except when Tracking_Value is 1.0%, in which
+// case, 0.0% is written".
+static void LightingStepDown(uint32_t operation, uint8_t priority, float stepIncrement) {
+    const float trackingValue = g_engine.trackingValue;
+    if (trackingValue <= LIGHTING_LEVEL_MIN) {
+        printf("Lighting_Command: %s ignored - the light is off\n", LightingOperationName(operation));
+        return;
+    }
+    if (operation == LIGHTING_OPERATION_STEP_OFF && fabsf(trackingValue - LIGHTING_LEVEL_DIMMEST) < 0.001f) {
+        WriteLightingLevel(priority, 0.0f);
+        printf("Lighting_Command: stepOff from 1.0%% -> off @ priority %u\n", priority);
+        return;
+    }
+    float next = trackingValue - stepIncrement;
+    if (next < LIGHTING_LEVEL_DIMMEST) { next = LIGHTING_LEVEL_DIMMEST; }
+    WriteLightingLevel(priority, next);
+    printf("Lighting_Command: %s %.1f%% -> %.1f%% @ priority %u\n",
+           LightingOperationName(operation), stepIncrement, next, priority);
+}
+
+// WARN: "The blink-warn notification shall only occur if Blink_Warn_Enable is
+// TRUE, the Present_Value is not 0.0%, and the specified priority is the current
+// command priority." The level is unchanged either way.
+static void LightingWarn(uint8_t priority) {
+    const float presentValue = ResolvePresentValue(&g_lightingOutput);
+    if (LIGHTING_BLINK_WARN_ENABLE && presentValue != 0.0f &&
+        CurrentCommandPriority(&g_lightingOutput) == priority) {
+        SimulationBlinkWarn(priority);
+    } else {
+        printf("Lighting_Command: warn @ priority %u - no blink (off, or not in control)\n", priority);
+    }
+}
+
+// WARN_RELINQUISH: "The blink-warn notification shall not occur, and the value
+// at the specified priority shall be relinquished immediately if any of the
+// following conditions occur: (a) Blink_Warn_Enable is FALSE, or (b) The
+// Present_Value is 0.0%, or (c) The Present_Value would not evaluate to 0.0%
+// after the priority slot is relinquished." Otherwise: blink, then hold the
+// level for Egress_Time, then relinquish (LightingTick() does that part).
+static void LightingWarnRelinquish(uint8_t priority) {
+    const float presentValue = ResolvePresentValue(&g_lightingOutput);
+    if (!LIGHTING_BLINK_WARN_ENABLE || presentValue == 0.0f ||
+        ResolvePresentValue(&g_lightingOutput, priority) != 0.0f) {
+        CommandRelinquish(&g_lightingOutput, priority);
+        UpdateLastOnValue();
+        printf("Lighting_Command: warnRelinquish @ priority %u - relinquished at once\n", priority);
+        return;
+    }
+    SimulationBlinkWarn(priority);
+    StartEgress(CommandInProgress::EgressRelinquish, priority);
+    printf("Lighting_Command: warnRelinquish @ priority %u - holding %.1f%% for %u s (Egress_Active)\n",
+           priority, presentValue, g_egressTime);
+}
+
+// WARN_OFF: "The blink-warn notification shall not occur and the value 0.0%
+// shall be written at the specified priority immediately if any of the
+// following conditions occur: (a) Blink_Warn_Enable is FALSE, or (b) The
+// Present_Value is 0.0%, or (c) The specified priority is not the current
+// command priority." Otherwise: blink, then hold the level for Egress_Time, then
+// write 0.0% (LightingTick() does that part).
+static void LightingWarnOff(uint8_t priority) {
+    const float presentValue = ResolvePresentValue(&g_lightingOutput);
+    if (!LIGHTING_BLINK_WARN_ENABLE || presentValue == 0.0f ||
+        CurrentCommandPriority(&g_lightingOutput) != priority) {
+        WriteLightingLevel(priority, 0.0f);
+        printf("Lighting_Command: warnOff @ priority %u - 0.0%% written at once\n", priority);
+        return;
+    }
+    SimulationBlinkWarn(priority);
+    StartEgress(CommandInProgress::EgressOff, priority);
+    printf("Lighting_Command: warnOff @ priority %u - holding %.1f%% for %u s (Egress_Active)\n",
+           priority, presentValue, g_egressTime);
+}
+
+// RESTORE_ON: "writing the Last_On_Value to the specified slot in the priority
+// array." DEFAULT_ON: "writing the Default_On_Value to the specified slot in the
+// priority array."
+static void LightingSwitchOn(uint32_t operation, uint8_t priority) {
+    const float onLevel = (operation == LIGHTING_OPERATION_RESTORE_ON) ? g_engine.lastOnValue
+                                                                       : LIGHTING_DEFAULT_ON_VALUE;
+    WriteLightingLevel(priority, onLevel);
+    printf("Lighting_Command: %s -> %.1f%% @ priority %u\n", LightingOperationName(operation), onLevel, priority);
+}
+
+// TOGGLE_RESTORE / TOGGLE_DEFAULT: "If the priority is numerically higher than
+// the current command priority, then the command shall be considered
+// successful, but the content of the priority array shall not be modified."
+// Otherwise off -> on (Last_On_Value or Default_On_Value), on -> 0.0%. With
+// every slot null, Relinquish_Default is in control and any priority 1..16 is
+// numerically lower than "17".
+static void LightingToggle(uint32_t operation, uint8_t priority) {
+    const uint8_t controllingPriority = CurrentCommandPriority(&g_lightingOutput);
+    if (controllingPriority != 0 && priority > controllingPriority) {
+        printf("Lighting_Command: %s @ priority %u - priority %u is in control, no change\n",
+               LightingOperationName(operation), priority, controllingPriority);
+        return;
+    }
+    const float onLevel = (operation == LIGHTING_OPERATION_TOGGLE_RESTORE) ? g_engine.lastOnValue
+                                                                           : LIGHTING_DEFAULT_ON_VALUE;
+    const float next = (ResolvePresentValue(&g_lightingOutput) == 0.0f) ? onLevel : 0.0f;
+    WriteLightingLevel(priority, next);
+    printf("Lighting_Command: %s -> %.1f%% @ priority %u\n", LightingOperationName(operation), next, priority);
+}
+
 // Run one lighting operation of Table 12-67 at `priority`. Shared by
-// Lighting_Command writes (section 2c) and the Present_Value special values of
-// Table 12-65 (section 2b), which "has the same effect as writing the
+// Lighting_Command writes (section 8) and the Present_Value special values of
+// Table 12-65 (section 7), which "has the same effect as writing the
 // corresponding lighting command". The command's parameters arrive already
 // resolved (an omitted fade-time is Default_Fade_Time, and so on) and range
 // checked. Returns false, with *errorCode, for an operation that must be refused.
@@ -599,28 +773,8 @@ static bool ExecuteLightingOperation(uint32_t operation, uint8_t priority, float
         *errorCode = ERROR_CODE_VALUE_OUT_OF_RANGE;
         return false;
     }
-
     if (operation == LIGHTING_OPERATION_STOP) {
-        // STOP "Stops any FADE_TO or RAMP_TO command in progress at the specified
-        // priority and writes the current value of Tracking_Value to that slot in the
-        // priority array and sets In_Progress to IDLE. Cancels any WARN_RELINQUISH or
-        // WARN_OFF command in progress at the specified priority and cancels the
-        // blink-warn egress timer. The value in the priority array at the specified
-        // priority remains unchanged. If there is no fade, ramp, or warn command
-        // currently executing at the specified priority, then this operation is
-        // ignored." STOP is the one command that does NOT halt by priority (cl.
-        // 12.54.6.1 (a) says "other than STOP").
-        if (g_engine.command == CommandInProgress::None || g_engine.commandPriority != priority) {
-            printf("Lighting_Command: stop @ priority %u - nothing running at that priority, ignored\n", priority);
-            return true;
-        }
-        if (g_engine.command == CommandInProgress::Fade || g_engine.command == CommandInProgress::Ramp) {
-            WriteLightingLevel(priority, g_engine.trackingValue);
-            printf("Lighting_Command: stop @ priority %u - held at %.1f%%\n", priority, g_engine.trackingValue);
-        } else {
-            printf("Lighting_Command: stop @ priority %u - egress timer cancelled, level unchanged\n", priority);
-        }
-        g_engine.command = CommandInProgress::None;
+        LightingStop(priority);
         return true;
     }
 
@@ -628,167 +782,36 @@ static bool ExecuteLightingOperation(uint32_t operation, uint8_t priority, float
     // priority (cl. 12.54.6.1 (a), and the implicit same-priority halt).
     HaltIfWriteOverrides(priority, LightingOperationName(operation));
 
-    const float trackingValue = g_engine.trackingValue;
-    const float presentValue = ResolvePresentValue(&g_lightingOutput);
     switch (operation) {
         case LIGHTING_OPERATION_FADE_TO:
-        case LIGHTING_OPERATION_RAMP_TO: {
-            // "The fade operation is implemented by first writing target-level to the
-            // specified slot in the priority array then reevaluating the priority
-            // array. After the reevaluation of the priority array, if the provided
-            // priority is not the current command priority, this fade operation shall
-            // not be executed. Otherwise, the fade operation continues by changing the
-            // physical lighting output proportionally from its current value to
-            // target-level, over a period of time defined by fade-time."
-            //
-            // RAMP_TO's row is written the same way but reads "if the provided
-            // priority is NOT the current command priority, then the ramp operation
-            // continues" - which would ramp the light while a higher priority holds
-            // it, contradicting Present_Value's own rule (a ramp's target is the
-            // level the light is going to). This example treats RAMP_TO exactly as
-            // FADE_TO's row does.
-            const bool isFade = (operation == LIGHTING_OPERATION_FADE_TO);
-            WriteLightingLevel(priority, targetLevel);
-            const float target = ClampToDimmest(targetLevel);
-            if (CurrentCommandPriority(&g_lightingOutput) != priority) {
-                printf("Lighting_Command: %s %.1f%% @ priority %u - written to the slot, not executed "
-                       "(priority %u is in control)\n", LightingOperationName(operation), target, priority,
-                       CurrentCommandPriority(&g_lightingOutput));
-                break;
-            }
-            StartTransition(isFade ? CommandInProgress::Fade : CommandInProgress::Ramp, priority, target,
-                            fadeTimeMilliseconds, rampRatePercentPerSecond);
-            if (isFade) {
-                printf("Lighting_Command: fadeTo %.1f%% over %u ms @ priority %u (from %.1f%%)\n",
-                       target, fadeTimeMilliseconds, priority, trackingValue);
-            } else {
-                printf("Lighting_Command: rampTo %.1f%% at %.1f%%/s @ priority %u (from %.1f%%)\n",
-                       target, rampRatePercentPerSecond, priority, trackingValue);
-            }
+        case LIGHTING_OPERATION_RAMP_TO:
+            LightingFadeOrRampTo(operation, priority, targetLevel, fadeTimeMilliseconds, rampRatePercentPerSecond);
             break;
-        }
         case LIGHTING_OPERATION_STEP_UP:
-        case LIGHTING_OPERATION_STEP_ON: {
-            // STEP_UP: "writing the Tracking_Value plus step-increment to the specified
-            // slot ... If the result of the addition is greater than 100.0%, the value
-            // shall be set to 100.0%. If the starting level of Tracking_Value is 0.0%,
-            // then this operation is ignored." STEP_ON: "Same as STEP_UP except when
-            // Tracking_Value is 0.0%, in which case, 1.0% is written".
-            if (trackingValue <= LIGHTING_LEVEL_MIN) {
-                if (operation == LIGHTING_OPERATION_STEP_ON) {
-                    WriteLightingLevel(priority, LIGHTING_LEVEL_DIMMEST);
-                    printf("Lighting_Command: stepOn from off -> 1.0%% @ priority %u\n", priority);
-                } else {
-                    printf("Lighting_Command: stepUp ignored - the light is off\n");
-                }
-                break;
-            }
-            float next = trackingValue + stepIncrement;
-            if (next > LIGHTING_LEVEL_MAX) { next = LIGHTING_LEVEL_MAX; }
-            WriteLightingLevel(priority, next);
-            printf("Lighting_Command: %s %.1f%% -> %.1f%% @ priority %u\n",
-                   LightingOperationName(operation), stepIncrement, next, priority);
+        case LIGHTING_OPERATION_STEP_ON:
+            LightingStepUp(operation, priority, stepIncrement);
             break;
-        }
         case LIGHTING_OPERATION_STEP_DOWN:
-        case LIGHTING_OPERATION_STEP_OFF: {
-            // STEP_DOWN: "writing the Tracking_Value minus step-increment ... If the
-            // result of the subtraction is less than 1.0%, the value shall be set to
-            // 1.0%. If the starting level of Tracking_Value is 0.0%, then this
-            // operation is ignored." STEP_OFF: "Same as STEP_DOWN except when
-            // Tracking_Value is 1.0%, in which case, 0.0% is written".
-            if (trackingValue <= LIGHTING_LEVEL_MIN) {
-                printf("Lighting_Command: %s ignored - the light is off\n", LightingOperationName(operation));
-                break;
-            }
-            if (operation == LIGHTING_OPERATION_STEP_OFF && fabsf(trackingValue - LIGHTING_LEVEL_DIMMEST) < 0.001f) {
-                WriteLightingLevel(priority, 0.0f);
-                printf("Lighting_Command: stepOff from 1.0%% -> off @ priority %u\n", priority);
-                break;
-            }
-            float next = trackingValue - stepIncrement;
-            if (next < LIGHTING_LEVEL_DIMMEST) { next = LIGHTING_LEVEL_DIMMEST; }
-            WriteLightingLevel(priority, next);
-            printf("Lighting_Command: %s %.1f%% -> %.1f%% @ priority %u\n",
-                   LightingOperationName(operation), stepIncrement, next, priority);
+        case LIGHTING_OPERATION_STEP_OFF:
+            LightingStepDown(operation, priority, stepIncrement);
             break;
-        }
         case LIGHTING_OPERATION_WARN:
-            // "The blink-warn notification shall only occur if Blink_Warn_Enable is
-            // TRUE, the Present_Value is not 0.0%, and the specified priority is the
-            // current command priority." The level is unchanged either way.
-            if (LIGHTING_BLINK_WARN_ENABLE && presentValue != 0.0f &&
-                CurrentCommandPriority(&g_lightingOutput) == priority) {
-                SimulationBlinkWarn(priority);
-            } else {
-                printf("Lighting_Command: warn @ priority %u - no blink (off, or not in control)\n", priority);
-            }
+            LightingWarn(priority);
             break;
         case LIGHTING_OPERATION_WARN_RELINQUISH:
-            // "The blink-warn notification shall not occur, and the value at the
-            // specified priority shall be relinquished immediately if any of the
-            // following conditions occur: (a) Blink_Warn_Enable is FALSE, or (b) The
-            // Present_Value is 0.0%, or (c) The Present_Value would not evaluate to
-            // 0.0% after the priority slot is relinquished."
-            if (!LIGHTING_BLINK_WARN_ENABLE || presentValue == 0.0f ||
-                ResolvePresentValue(&g_lightingOutput, priority) != 0.0f) {
-                CommandRelinquish(&g_lightingOutput, priority);
-                UpdateLastOnValue();
-                printf("Lighting_Command: warnRelinquish @ priority %u - relinquished at once\n", priority);
-                break;
-            }
-            SimulationBlinkWarn(priority);
-            StartEgress(CommandInProgress::EgressRelinquish, priority);
-            printf("Lighting_Command: warnRelinquish @ priority %u - holding %.1f%% for %u s (Egress_Active)\n",
-                   priority, presentValue, g_egressTime);
+            LightingWarnRelinquish(priority);
             break;
         case LIGHTING_OPERATION_WARN_OFF:
-            // "The blink-warn notification shall not occur and the value 0.0% shall be
-            // written at the specified priority immediately if any of the following
-            // conditions occur: (a) Blink_Warn_Enable is FALSE, or (b) The
-            // Present_Value is 0.0%, or (c) The specified priority is not the current
-            // command priority."
-            if (!LIGHTING_BLINK_WARN_ENABLE || presentValue == 0.0f ||
-                CurrentCommandPriority(&g_lightingOutput) != priority) {
-                WriteLightingLevel(priority, 0.0f);
-                printf("Lighting_Command: warnOff @ priority %u - 0.0%% written at once\n", priority);
-                break;
-            }
-            SimulationBlinkWarn(priority);
-            StartEgress(CommandInProgress::EgressOff, priority);
-            printf("Lighting_Command: warnOff @ priority %u - holding %.1f%% for %u s (Egress_Active)\n",
-                   priority, presentValue, g_egressTime);
+            LightingWarnOff(priority);
             break;
         case LIGHTING_OPERATION_RESTORE_ON:
-            // "writing the Last_On_Value to the specified slot in the priority array."
-            WriteLightingLevel(priority, g_engine.lastOnValue);
-            printf("Lighting_Command: restoreOn -> %.1f%% @ priority %u\n", g_engine.lastOnValue, priority);
-            break;
         case LIGHTING_OPERATION_DEFAULT_ON:
-            // "writing the Default_On_Value to the specified slot in the priority array."
-            WriteLightingLevel(priority, LIGHTING_DEFAULT_ON_VALUE);
-            printf("Lighting_Command: defaultOn -> %.1f%% @ priority %u\n", LIGHTING_DEFAULT_ON_VALUE, priority);
+            LightingSwitchOn(operation, priority);
             break;
         case LIGHTING_OPERATION_TOGGLE_RESTORE:
-        case LIGHTING_OPERATION_TOGGLE_DEFAULT: {
-            // "If the priority is numerically higher than the current command priority,
-            // then the command shall be considered successful, but the content of the
-            // priority array shall not be modified." Otherwise off -> on (Last_On_Value
-            // or Default_On_Value), on -> 0.0%. With every slot null, Relinquish_Default
-            // is in control and any priority 1..16 is numerically lower than "17".
-            const uint8_t controllingPriority = CurrentCommandPriority(&g_lightingOutput);
-            if (controllingPriority != 0 && priority > controllingPriority) {
-                printf("Lighting_Command: %s @ priority %u - priority %u is in control, no change\n",
-                       LightingOperationName(operation), priority, controllingPriority);
-                break;
-            }
-            const float onLevel = (operation == LIGHTING_OPERATION_TOGGLE_RESTORE) ? g_engine.lastOnValue
-                                                                                   : LIGHTING_DEFAULT_ON_VALUE;
-            const float next = (presentValue == 0.0f) ? onLevel : 0.0f;
-            WriteLightingLevel(priority, next);
-            printf("Lighting_Command: %s -> %.1f%% @ priority %u\n", LightingOperationName(operation), next, priority);
+        case LIGHTING_OPERATION_TOGGLE_DEFAULT:
+            LightingToggle(operation, priority);
             break;
-        }
         default:
             break;
     }
@@ -854,20 +877,21 @@ static void LightingTick() {
 }
 
 // -----------------------------------------------------------------------------
-// 1c. SIMULATION - the lamp and its dimming driver
+// 4. The lamp simulation: a lamp and dimming driver for the engine to drive
+//    (not BACnet code)
 //
-// Not BACnet. On a PC there is no lamp, so these lines stand in for one: the
-// driver output follows Tracking_Value, a blink-warn prints a blink, and the lamp
-// can burn out. ON REAL HARDWARE: delete this section, drive your dimming hardware
-// from g_engine.trackingValue, and set g_lampFailed from your driver's
-// open-lamp / lamp-failure detection.
+// On a PC there is no lamp, so these lines stand in for one: the driver output
+// follows Tracking_Value, a blink-warn prints a blink, and the lamp can burn
+// out. ON REAL HARDWARE: delete this section, drive your dimming hardware from
+// g_engine.trackingValue, and set g_lampFailed from your driver's open-lamp /
+// lamp-failure detection.
 //
 // TEST-ONLY HOOK: when the environment variable BLD_TEST_LAMP_BURNS_OUT is set to
 // 1, the simulated lamp burns out the first time the driver turns it on. The
 // example's lamp-failure detection then reports Reliability LAMP_FAILURE, which
-// sets the FAULT flag of Status_Flags (cl. 12.54.9, 12.54.11). It is not a command
-// line option and changes nothing on the BACnet surface; it exists so a Wire Test
-// can show the Failure Mode without a real lamp to break.
+// sets the FAULT flag of Status_Flags (cl. 12.54.9, 12.54.11). It is not a
+// command-line option and nothing on the network can set it; tests/failure_test.py
+// uses it to burn out a lamp that is not there.
 // -----------------------------------------------------------------------------
 static bool g_testLampBurnsOut = false;   // BLD_TEST_LAMP_BURNS_OUT=1 (read in main())
 static bool g_lampFailed = false;         // the driver's lamp-failure detection
@@ -890,7 +914,8 @@ static void SimulationLampTick() {
 }
 
 // -----------------------------------------------------------------------------
-// 1d. Out_Of_Service and Reliability (cl. 12.54.11, 12.54.12)
+// 5. Out_Of_Service and Reliability: what the lamp-failure detection reports
+//    (cl. 12.54.11, 12.54.12)
 //
 // Reliability reports what the lamp-failure detection sees. When a client sets
 // Out_Of_Service TRUE, Reliability is "decoupled from the physical output" and
@@ -910,32 +935,27 @@ static uint32_t LightingReliability() {
 }
 
 // -----------------------------------------------------------------------------
-// 2. Property "get" callbacks
+// 6. Property Get callbacks: answer a client's ReadProperty
+//    https://bacnetstack.com/documentation/using-the-stack/serving-property-values/
 //
-// The stack calls these when a client reads a property. For each data type the
-// stack uses a separate callback. We return true (and fill *value) when we
-// recognise the (object, property) pair, and false otherwise.
+// The stack calls these when a client reads a property, one callback per data
+// type. Return true (and fill *value) for an (object, property) pair you serve,
+// and false for anything else.
 //
-// WHAT false ACTUALLY DOES - the most important paragraph in this file, and the
-// opposite of what most people assume. Returning false does NOT reliably produce
-// a BACnet error. The stack only errors for the handful of properties it refuses
-// to invent: Present_Value, Number_Of_States, Relinquish_Default, Local_Date,
-// Local_Time, and a Network Port's APDU_Length.
-// For EVERYTHING ELSE, a false return means the stack SILENTLY SUBSTITUTES a
-// default:
-//     Object_Name -> the literal string "undefined"
-//     Units       -> no-units (95)
-//     otherwise   -> a datatype zero-value
+// A false return is not always an error on the wire. The stack answers an error
+// only for the few properties it will not invent (Present_Value,
+// Number_Of_States, Relinquish_Default, Local_Date, Local_Time). For any other
+// property it substitutes a default: Object_Name "Object <type>,<instance>",
+// Units no-units, otherwise a zero value. Required Device properties such as
+// Max_APDU_Length_Accepted are answered that way, so do not end a callback with
+// an error. The last argument, errorCode, is read only when you return false:
+// set it only where this device knows the read is wrong (no Get callback here
+// needs to).
 //
-// ADDING AN OBJECT? READ THIS FIRST. A half-added object does NOT fail loudly.
-// Its Present_Value errors (that one is in the list above) - but its Object_Name
-// reads back as "undefined" with no error at all. Add two objects that way and
-// BOTH report Object_Name "undefined": duplicate object names within one device,
-// which is a spec violation and a hard BTL failure, and which every scan tool
-// will show you as a healthy object.
-//
-// So: when you add an instance, walk EVERY callback below, then read back every
-// required property of the new object (tests/discovery_test.py does exactly that).
+// Adding an object? Every callback matches on type AND instance, so a new
+// instance falls through them silently: a missed Tracking_Value reads 0.0, not
+// an error. TUTORIAL.md "Add a second Lighting Output" lists every edit, and why
+// the result must be read back and compared.
 // -----------------------------------------------------------------------------
 
 // REAL (floating point) - the Lighting Output's levels and rates.
@@ -977,7 +997,7 @@ bool GetPropertyReal(const uint32_t deviceInstance, const uint16_t objectType,
     if (objectType == OBJECT_TYPE_LIGHTING_OUTPUT && objectInstance == LIGHTING_OUTPUT_INSTANCE) {
         switch (propertyIdentifier) {
             case PROPERTY_IDENTIFIER_TRACKING_VALUE:
-                // What the light is being driven at right now (section 1b). It
+                // What the light is being driven at right now (section 3). It
                 // differs from Present_Value (the target) while In_Progress is
                 // FADE_ACTIVE or RAMP_ACTIVE.
                 *value = g_engine.trackingValue;
@@ -1023,7 +1043,7 @@ bool GetPropertyEnumerated(const uint32_t deviceInstance, const uint16_t objectT
     // --- The Lighting Output's enumerated properties --------------------------
     if (objectType == OBJECT_TYPE_LIGHTING_OUTPUT && objectInstance == LIGHTING_OUTPUT_INSTANCE) {
         if (propertyIdentifier == PROPERTY_IDENTIFIER_IN_PROGRESS) {
-            // IDLE / FADE_ACTIVE / RAMP_ACTIVE, from the engine (section 1b).
+            // IDLE / FADE_ACTIVE / RAMP_ACTIVE, from the engine (section 3).
             *value = LightingInProgress();
             return true;
         }
@@ -1041,7 +1061,9 @@ bool GetPropertyEnumerated(const uint32_t deviceInstance, const uint16_t objectT
 }
 
 // UNSIGNED INTEGER - the Device's Vendor_Identifier (the stack also uses it to
-// build I-Am), the Network Port's numbers, and the Lighting Output's timings.
+// build I-Am), the Network Port's Reference_Port and BACnet_IP_UDP_Port, and the
+// Lighting Output's timings. (The stack answers a BACnet/IP port's APDU_Length
+// itself, so it is not served here.)
 bool GetPropertyUnsignedInteger(const uint32_t deviceInstance, const uint16_t objectType,
                                 const uint32_t objectInstance, const uint32_t propertyIdentifier,
                                 uint32_t* value, const bool useArrayIndex,
@@ -1058,10 +1080,6 @@ bool GetPropertyUnsignedInteger(const uint32_t deviceInstance, const uint16_t ob
         return true;
     }
     if (objectType == OBJECT_TYPE_NETWORK_PORT && objectInstance == NETWORK_PORT_INSTANCE) {
-        if (propertyIdentifier == PROPERTY_IDENTIFIER_APDU_LENGTH) {
-            *value = MAX_APDU_LENGTH;
-            return true;
-        }
         if (propertyIdentifier == PROPERTY_IDENTIFIER_REFERENCE_PORT) {
             *value = NETWORK_PORT_REFERENCE_PORT_NONE;
             return true;
@@ -1117,7 +1135,7 @@ bool GetPropertyBool(const uint32_t deviceInstance, const uint16_t objectType,
     }
     if (propertyIdentifier == PROPERTY_IDENTIFIER_OUT_OF_SERVICE) {
         if (objectType == OBJECT_TYPE_LIGHTING_OUTPUT && objectInstance == LIGHTING_OUTPUT_INSTANCE) {
-            *value = g_outOfService;  // writable - see section 1d
+            *value = g_outOfService;  // writable - see section 5
             return true;
         }
         if (objectType == OBJECT_TYPE_NETWORK_PORT && objectInstance == NETWORK_PORT_INSTANCE) {
@@ -1180,7 +1198,9 @@ static bool ReturnCharacterString(const char* text, char* value,
                                   const uint32_t maxElementCount,
                                   uint8_t* encodingType) {
     uint32_t length = (uint32_t)strlen(text);
-    if (length > maxElementCount) {
+    // The stack holds at most maxElementCount - 1 octets: a string that fills the
+    // whole buffer is refused, so cut it one octet shorter.
+    if (maxElementCount > 0 && length >= maxElementCount) {
         // Truncate SILENTLY to fit the stack's buffer. maxElementCount is
         // MAX_CHARACTER_STRING_SIZE (256 in this build), and our longest string
         // (DEVICE_DESCRIPTION) fits with room to spare - so this never trips
@@ -1189,7 +1209,7 @@ static bool ReturnCharacterString(const char* text, char* value,
         // with nothing on the wire or console to tell you. If you lengthen any
         // served string, check it against MAX_CHARACTER_STRING_SIZE for your
         // target, or make this truncation loud.
-        length = maxElementCount;
+        length = maxElementCount - 1;
     }
     memcpy(value, text, length);
     *valueElementCount = length;
@@ -1248,7 +1268,7 @@ bool GetPropertyCharString(const uint32_t deviceInstance, const uint16_t objectT
 }
 
 // -----------------------------------------------------------------------------
-// 2b. Property "set" callbacks (DS-WP-B)
+// 7. Property Set callbacks: accept a client's WriteProperty (DS-WP-B)
 //
 // The stack calls these when a client sends WriteProperty. The value arrives
 // already decoded into the matching data type, together with the priority (1..16)
@@ -1454,12 +1474,8 @@ bool SetPropertyNull(const uint32_t deviceInstance, const uint16_t objectType,
 }
 
 // -----------------------------------------------------------------------------
-// F-LIGHT - canonical implementation (B-LD is the reference for this feature:
-// Lighting Output 1 "Jade", OBJECT_TYPE_LIGHTING_OUTPUT = 54. A later series repo
-// that needs a commandable Lighting Output copies sections 1b, 1d and 2c plus the
-// Present_Value/Priority_Array wiring in SetPropertyReal/GetPropertyReal above,
-// then renames the instance/label).
-// 2c. Lighting_Command callbacks - the heart of B-LD (DS-LO-B)
+// 8. Lighting_Command callbacks: a client commands the light (DS-LO-B)
+//    https://bacnetstack.com/documentation/api-reference/property-callbacks/
 //
 // Lighting_Command is a CONSTRUCTED property: a BACnetLightingCommand SEQUENCE
 // carrying an operation plus the optional parameters that operation needs.
@@ -1581,21 +1597,20 @@ bool SetPropertyLightingCommand(const uint32_t deviceInstance, const uint16_t ob
 }
 
 // -----------------------------------------------------------------------------
-// F-TIMESYNC - canonical implementation (B-LD is the reference for this feature;
-// later series repos that need DM-TS-B copy this block verbatim, then adjust only
-// the printf label). 2d. TimeSynchronization callback - the other B-LD addition
-// (DM-TS-B)
+// 9. TimeSynchronization: a lighting system sets the device's clock (DM-TS-B)
+//    https://bacnetstack.com/documentation/bibbs/dm-ts-b/
+//    https://bacnetstack.com/documentation/platforms/time/
 //
 // A lighting system broadcasts the time so every luminaire's scheduled scenes line
-// up. The stack decodes the request and hands us the wall-clock fields.
+// up. The stack decodes the request and hands us the wall-clock fields. B-LD does
+// not require a clock BIBB; this example adds DM-TS-B because a luminaire that
+// follows a schedule needs one.
 //
-// ONLY TimeSynchronization is registered below (BACnetStack_SetServiceEnabled,
-// SERVICE_TIME_SYNCHRONIZATION, in main()) - NOT UTCTimeSynchronization. B-LD's
-// profile allows DM-TS-B *or* DM-UTC-B (not both required); this example does
-// local time only. Confirmed by wire test: an UTCTimeSynchronization request
-// against a running instance is rejected by the stack itself with "Services is
-// not supported service=[9]" before this callback is even reached. A later repo
-// that needs DM-UTC-B instead (or as well) must additionally call
+// ONLY TimeSynchronization is enabled (BACnetStack_SetServiceEnabled,
+// SERVICE_TIME_SYNCHRONIZATION, in main()) - NOT UTCTimeSynchronization; this
+// example does local time only, and the stack itself rejects a
+// UTCTimeSynchronization request before this callback is reached. To support
+// DM-UTC-B instead (or as well), also call
 // BACnetStack_SetServiceEnabled(..., SERVICE_UTC_TIME_SYNCHRONIZATION, true) -
 // the stack routes both services through this SAME SetSystemTime callback, so no
 // second callback is needed, only the extra enable call.
@@ -1662,9 +1677,8 @@ bool SetSystemTime(const uint32_t deviceInstance, const uint8_t year, const uint
 }
 
 // GET - Local_Date / Local_Time, from g_syncedDateTime (see the block comment
-// above). Required Device properties; without this callback a ReadProperty of
-// either fails value-not-initialized (confirmed by wire test before this was
-// added).
+// above). The stack enables both on a device that executes TimeSynchronization;
+// without these callbacks a ReadProperty of either fails.
 bool GetPropertyDate(const uint32_t deviceInstance, const uint16_t objectType,
                      const uint32_t objectInstance, const uint32_t propertyIdentifier,
                      uint8_t* yearMinus1900, uint8_t* month, uint8_t* day, uint8_t* weekday,
@@ -1706,73 +1720,75 @@ bool GetPropertyTime(const uint32_t deviceInstance, const uint16_t objectType,
 }
 
 // -----------------------------------------------------------------------------
-// 2e. DeviceCommunicationControl callback - inherited from B-ASC (DM-DCC-B)
+// 10. DeviceCommunicationControl: a management station silences and resumes the
+//     device (DM-DCC-B)
+//     https://bacnetstack.com/documentation/using-the-stack/device-communication-control/
+//     https://bacnetstack.com/documentation/bibbs/dm-dcc-b/
 //
 // A management station sends DeviceCommunicationControl to tell a device to stop
-// or resume communicating - useful to quiet a noisy device during commissioning.
-// The CAS BACnet Stack runs the actual enable/disable state machine (and the
-// optional re-enable timer) for us; this callback's job is to (a) validate the
-// optional password and (b) let the application know what was asked.
+// or resume initiating messages - useful to quiet a noisy device during
+// commissioning. The CAS BACnet Stack runs the enable/disable state machine (and
+// the optional re-enable timer); this callback checks the optional password and
+// tells the application what was asked.
+//
+// Return true to accept. On a false return, set *errorCode to the error you
+// mean, on every path. If you leave it unset, the request is answered
+// SECURITY / password-failure (the stack presets that code). The stack sends
+// optional-functionality-not-supported and service-request-denied as SERVICES
+// errors, and any other code as SECURITY / password-failure. This differs from
+// the SetProperty* callbacks, which fall back to write-access-denied.
+// -----------------------------------------------------------------------------
+
+// The DeviceCommunicationControl password check. A device with no configured
+// password (DCC_PASSWORD == "") accepts any request. The stack hands over the
+// password with its length; compare the length first, then the bytes - never
+// strcmp a BACnet CharacterString, which may legitimately contain a NUL. The
+// byte loop does not stop at the first wrong byte, but do not read it as a
+// security measure: the password crosses the wire in PLAINTEXT, so it is a
+// guard against accidents, not a security boundary. If you need real
+// protection, use BACnet/SC.
+static bool PasswordAccepted(const char* password, uint32_t passwordLength) {
+    const uint32_t requiredLength = (uint32_t)strlen(DCC_PASSWORD);
+    if (requiredLength == 0) {
+        return true; // no password required
+    }
+    if (password == NULL || passwordLength != requiredLength) {
+        return false;
+    }
+    unsigned diff = 0;
+    for (uint32_t i = 0; i < requiredLength; ++i) {
+        diff |= (unsigned)((unsigned char)password[i] ^ (unsigned char)DCC_PASSWORD[i]);
+    }
+    return diff == 0;
+}
+
+// DeviceCommunicationControl (DM-DCC-B).
 //
 //   enableDisable: 0 = enable (resume), 1 = disable (stop initiating AND
 //                  responding), 2 = disable-initiation (keep responding).
 //   useTimeDuration/timeDuration: if set, the device auto-re-enables after
 //                  timeDuration minutes. The stack handles that timer.
 //
-// Return true to accept (the stack then applies the new communication state), or
-// false with *errorCode = password-failure to reject a bad password.
-//
 // NOTE (Protocol_Revision >= 20): the plain "disable" value (1) is DEPRECATED.
 // Even if this callback accepts it, the stack rejects the request with
 // service-request-denied - the standard now expects "disable-initiation" (2)
-// (the device keeps answering reads but stops initiating). So at rev 24 only
-// enable (0) and disable-initiation (2) actually take effect.
-// -----------------------------------------------------------------------------
+// (the device keeps answering reads but stops initiating). So at revision 30
+// only enable (0) and disable-initiation (2) actually take effect.
 bool DeviceCommunicationControl(const uint32_t deviceInstance, const uint8_t enableDisable,
                                 const char* password, const uint8_t passwordLength,
                                 const bool useTimeDuration, const uint16_t timeDuration,
                                 uint32_t* errorCode) {
     if (deviceInstance != g_deviceInstance) {
-        // Not our device. Set *errorCode even here - see the note at the end of
-        // this function: a false return with *errorCode unset ships
-        // "Error Code = success(84)", which is meaningless on the wire.
+        // Not our device. Set *errorCode on every false return (section 10 header).
         *errorCode = ERROR_CODE_OPTIONAL_FUNCTIONALITY_NOT_SUPPORTED;
         return false;
     }
-
-    // Check the password if this device requires one. A device with no configured
-    // password (DCC_PASSWORD == "") accepts any request.
-    //
-    // Compare by LENGTH FIRST, then bytes. The reason is not buffer safety - the
-    // stack hands us a null-terminated string - it is that a BACnet
-    // CharacterString may legitimately contain embedded NULs, and strcmp would
-    // silently compare only up to the first one. Never strcmp a wire string.
-    //
-    // On a mismatch we set *errorCode = password-failure, and the stack pairs
-    // that specific code with Error Class = SECURITY (clause 16.1.1.3.1).
-    //
-    // NOTE ON SECURITY, because this is a tutorial and the honest answer matters:
-    // a DCC password crosses the wire in PLAINTEXT. This is not a security
-    // boundary - it is a guard against accidents. Anyone who can time this
-    // compare can simply sniff the password instead. If you need real protection,
-    // use BACnet/SC. (Do not read the accumulator loop below as a constant-time
-    // compare: the printf on the reject path dwarfs any timing signal it removes.)
-    const size_t requiredLength = strlen(DCC_PASSWORD);
-    if (requiredLength > 0) {
-        bool matches = (password != NULL) && (passwordLength == requiredLength);
-        if (matches) {
-            for (size_t i = 0; i < requiredLength; ++i) {
-                if (password[i] != DCC_PASSWORD[i]) {
-                    matches = false;
-                    break;
-                }
-            }
-        }
-        if (!matches) {
-            printf("DeviceCommunicationControl: REJECTED (password failure)\n");
-            *errorCode = ERROR_CODE_PASSWORD_FAILURE;
-            return false;
-        }
+    // On a mismatch, password-failure: the stack pairs that code with Error Class
+    // SECURITY (clause 16.1.1.3.1).
+    if (!PasswordAccepted(password, passwordLength)) {
+        printf("DeviceCommunicationControl: REJECTED (password failure)\n");
+        *errorCode = ERROR_CODE_PASSWORD_FAILURE;
+        return false;
     }
 
     // NOTE: the stack applies the deprecation rule AFTER this callback. For the
@@ -1788,31 +1804,19 @@ bool DeviceCommunicationControl(const uint32_t deviceInstance, const uint8_t ena
     } else {
         printf("DeviceCommunicationControl: %s (indefinitely)\n", action);
     }
-    // Accept. Nothing to write to *errorCode on the success path.
-    //
-    // IMPORTANT, AND IT IS NOT WHAT YOU WOULD GUESS: this callback MUST set
-    // *errorCode on EVERY `false` return. The DCC path has no default. The stack
-    // pre-initialises errorCode to BACnetErrorCode::success (which is 84, NOT 0)
-    // and then, on a false return, does:
-    //     if (errorCode == passwordFailure) -> Error Class SECURITY
-    //     else                              -> Error Class SERVICES, code = errorCode
-    // So returning false without setting *errorCode puts the literal nonsense
-    // "Error Class = SERVICES, Error Code = success(84)" on the wire.
-    //
-    // This differs from the SetProperty* callbacks, which DO have a sensible
-    // fallback (writeAccessDenied) - so do not carry the habit across.
     return true;
 }
 
 // -----------------------------------------------------------------------------
-// 3. main()
+// 11. main(): load the stack, create the device and its Lighting Output, then
+//     run it
 // -----------------------------------------------------------------------------
 int main(int argc, char** argv) {
     // Show printf output immediately, even when stdout is piped to a file.
     setvbuf(stdout, NULL, _IONBF, 0);
 
-    // F-TIMESYNC: seed Local_Date/Local_Time from the host clock so they read
-    // back something valid even before any TimeSynchronization arrives.
+    // Seed Local_Date/Local_Time from the host clock so they read back something
+    // valid even before any TimeSynchronization arrives (section 9).
     InitSyncedDateTimeFromHost();
 
     // --- Load the CAS BACnet Stack -------------------------------------------
@@ -1827,11 +1831,8 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    // g_firmwareRevision (Device object property 44) - see its own doc
-    // comment above for why this is the STACK's version, not this example's
-    // own (that's Application_Software_Version/APP_VERSION instead). Must
-    // happen after LoadBACnetFunctions() (these getters ARE some of the
-    // functions it loads) and before the Device object is ever readable.
+    // Firmware_Revision is the stack's version (Application_Software_Version is
+    // APP_VERSION). Set it after LoadBACnetFunctions(), which loads these getters.
     {
         char buf[32];
         snprintf(buf, sizeof(buf), "%u.%u.%u.%u",
@@ -1872,14 +1873,15 @@ int main(int argc, char** argv) {
     // --- Register callbacks -------------------------------------------------
     // The transport + time callbacks are shared boilerplate.
     CASExampleHelper::RegisterCommonCallbacks();
-    // The property callbacks are specific to this example.
+    // The property callbacks are specific to this example (sections 6 to 9).
+    // https://bacnetstack.com/documentation/api-reference/property-callbacks/
     BACnetStack_RegisterCallbackGetPropertyReal(GetPropertyReal);
     BACnetStack_RegisterCallbackGetPropertyEnumerated(GetPropertyEnumerated);
     BACnetStack_RegisterCallbackGetPropertyUnsignedInteger(GetPropertyUnsignedInteger);
     BACnetStack_RegisterCallbackGetPropertyCharacterString(GetPropertyCharString);
     BACnetStack_RegisterCallbackGetPropertyBool(GetPropertyBool);
     BACnetStack_RegisterCallbackGetPropertyOctetString(GetPropertyOctetString);
-    // F-TIMESYNC: Local_Date / Local_Time, served from g_syncedDateTime.
+    // Local_Date / Local_Time, served from g_syncedDateTime (section 9).
     BACnetStack_RegisterCallbackGetPropertyDate(GetPropertyDate);
     BACnetStack_RegisterCallbackGetPropertyTime(GetPropertyTime);
     // The "set" callbacks accept WriteProperty (DS-WP-B): the commandable
@@ -1895,7 +1897,7 @@ int main(int argc, char** argv) {
     BACnetStack_RegisterCallbackDeviceCommunicationControl(DeviceCommunicationControl);
     // The Lighting_Command callbacks make this a B-LD (DS-LO-B). These are typed
     // callbacks: the stack assembles / decodes the BACnetLightingCommand SEQUENCE
-    // and we deal only in plain numbers. See section 2c.
+    // and we deal only in plain numbers. See section 8.
     BACnetStack_RegisterCallbackGetPropertyLightingCommand(GetPropertyLightingCommand);
     BACnetStack_RegisterCallbackSetPropertyLightingCommand(SetPropertyLightingCommand);
     // TimeSynchronization (DM-TS-B) - a lighting system tells us what time it is.
@@ -1908,9 +1910,10 @@ int main(int argc, char** argv) {
     }
 
     // Enable the services a B-LD must execute: ReadProperty (DS-RP-B),
-    // WriteProperty (DS-WP-B, and the writes DS-LO-B is made of),
-    // DeviceCommunicationControl (DM-DCC-B) and TimeSynchronization (DM-TS-B). We
-    // set them explicitly to make the profile requirements obvious.
+    // WriteProperty (DS-WP-B, and the writes DS-LO-B is made of) and
+    // DeviceCommunicationControl (DM-DCC-B), plus TimeSynchronization (DM-TS-B),
+    // which this example adds. We set them explicitly to make the profile
+    // requirements obvious.
     //
     // We deliberately do NOT enable ReadPropertyMultiple, SubscribeCOV, or any
     // alarm/event service: a B-LD does not require them.
@@ -1926,7 +1929,7 @@ int main(int argc, char** argv) {
         printf("Error: Failed to enable the DeviceCommunicationControl service.\n");
         return 1;
     }
-    // The profile allows DM-TS-B *or* DM-UTC-B; we do local time, so only this one.
+    // B-LD does not require a clock; this example adds local TimeSynchronization only.
     if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_TIME_SYNCHRONIZATION, true)) {
         printf("Error: Failed to enable the TimeSynchronization service.\n");
         return 1;
@@ -1934,13 +1937,12 @@ int main(int argc, char** argv) {
 
     // Discovery: Who-Is/I-Am (DM-DDB-B) and Who-Has/I-Have (DM-DOB-B).
     //
-    // These need enabling even though the device already ANSWERS them. The
-    // stack's service defaults are whoIs + whoHas + readProperty only
-    // (BACnetDBDevice.cpp) - iAm and iHave are left FALSE. Who-Is is answered and
-    // the start-up I-Am is sent regardless, because neither is gated on the bit;
-    // but Protocol_Services_Supported is emitted verbatim from that bitstring, so
-    // without these calls the device DOES I-Am and I-Have while telling every
-    // client it supports neither. The README claims DM-DDB-B and DM-DOB-B; this
+    // These need enabling even though the device already ANSWERS them. By
+    // default the stack enables only Who-Is, Who-Has and ReadProperty. Who-Is is
+    // answered and the start-up I-Am is sent regardless, but
+    // Protocol_Services_Supported lists only the enabled services, so without
+    // these calls the device sends I-Am and I-Have while telling every client it
+    // supports neither. The README claims DM-DDB-B and DM-DOB-B; this
     // is what makes the claim true on the wire.
     if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_WHO_IS, true) ||
         !BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_I_AM, true) ||
@@ -1955,12 +1957,14 @@ int main(int argc, char** argv) {
     // AddObject - the stack has no special Add*Object helper for it on the
     // customer interface. Every stack setup call returns a bool; a real device
     // should always check it, so this example does too.
+    // https://bacnetstack.com/documentation/objects/
     if (!BACnetStack_AddObject(g_deviceInstance, OBJECT_TYPE_LIGHTING_OUTPUT, LIGHTING_OUTPUT_INSTANCE)) {
         printf("Error: Failed to add Lighting Output %u (Jade).\n", LIGHTING_OUTPUT_INSTANCE);
         return 1;
     }
 
     // --- Add the Network Port object ----------------------------------------
+    // https://bacnetstack.com/documentation/data-links/bacnet-ip/network-port/
     // Every BACnet device (Protocol_Revision 17+) must have at least one Network
     // Port object describing the port it talks on. This one is the BACnet/IP
     // application port; it is the lowest layer, so its reference port is "none".
@@ -2052,7 +2056,7 @@ int main(int argc, char** argv) {
         }
     }
 
-    // --- Simulation: the test-only lamp hook (section 1c) --------------------
+    // --- The lamp simulation: the test-only lamp hook (section 4) -------------
 #if defined(_MSC_VER)
 #pragma warning(push)
 #pragma warning(disable : 4996) // getenv: read once here, the pointer is not kept
@@ -2079,9 +2083,10 @@ int main(int argc, char** argv) {
 
     // --- Run the stack ------------------------------------------------------
     // BACnetStack_Tick() processes incoming messages and timers. LightingTick()
-    // moves fades and ramps and runs egress timers (section 1b); the Simulation's
-    // lamp follows (section 1c). Call all three continuously, and poll the keyboard
+    // moves fades and ramps and runs egress timers (section 3); the simulated
+    // lamp follows (section 4). Call all three continuously, and poll the keyboard
     // for interactive commands.
+    // https://bacnetstack.com/documentation/using-the-stack/lifecycle/
     bool running = true;
     while (running) {
         BACnetStack_Tick();

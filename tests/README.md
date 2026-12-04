@@ -1,7 +1,7 @@
 # B-LD Wire Tests
 
 Tests that drive the running lighting device over BACnet/IP from outside it and
-fail when its Profile Function is removed. The Profile Function, from ANSI/ASHRAE
+fail when what a B-LD is for is removed. What a B-LD is for, from ANSI/ASHRAE
 135-2024 Annex L.11.2: "A B-LD is any device that implements Binary Lighting
 Output and/or Lighting Output objects" - so the tests prove the Lighting Output
 behaves as cl. 12.54 says one does: fades and ramps take their time, stops hold,
@@ -28,19 +28,19 @@ CI (`.github/workflows/release.yml`) runs it on Linux after the smoke test. Each
 script also runs on its own with the same arguments.
 
 A `[RETRY]` line means a request went unanswered for 1 s and was sent again (the
-Peer retries twice, as a BACnet client does). On Windows the example's UDP
+client retries twice, as a BACnet client does). On Windows the example's UDP
 receive (`common/` SimpleUDP) occasionally drops a datagram when the machine is
 busy; the retry absorbs it, and the line keeps it visible.
 
 ## The setup
 
 ```
-test client (127.0.0.1, ephemeral UDP port)  - the Peer
+test client (127.0.0.1, ephemeral UDP port)  - the client
     |  BACnet/IP, unicast
 BACnetExampleBLD  UDP --port                 - Device 389016, Lighting Output 1 "Jade"
 ```
 
-The Peer is a Python BACnet client (`wiretest.Client`), never another example's
+The client is a Python BACnet client (`wiretest.Client`), never another example's
 binary. It plays whatever commands the light on a real site: a lighting
 supervisor, a Schedule, an operator workstation. It writes `Lighting_Command` (a
 `BACnetLightingCommand`, `wiretest.services.lighting_command()`) and
@@ -144,7 +144,7 @@ acts as `warnRelinquish` without being written to the array. Then
 `Last_On_Value`, `restoreOn`, `toggleRestore` both ways, `defaultOn`, and `warn`
 (level unchanged, no egress).
 
-## `failure_test.py` - the Failure Modes (cl. 12.54.4, 12.54.6, 12.54.9, 12.54.11, 12.54.12, 12.54.16-18)
+## `failure_test.py` - when it fails (cl. 12.54.4, 12.54.6, 12.54.9, 12.54.11, 12.54.12, 12.54.16-18)
 
 1. **A bad command is refused and changes nothing**: fade-time 50 ms,
    target-level 150 %, ramp-rate 0.05 %/s, step-increment 0, operation `none`,
@@ -172,7 +172,6 @@ below covers the example's own checks.
 
 ## Results
 
-Run 2026-10-16, stack `6.x` @ `64b2cfac5` (6.0.23), example v1.2.0 - see the
-`profile-functional` commit message for the full record, including the mutation
-results (each behaviour removed from `main.cpp` in turn, the named script failing,
-then restored).
+Run 2026-10-16, stack `6.x` @ `64b2cfac5` (6.0.23), example v1.2.0, with mutation
+results: each behaviour removed from `main.cpp` in turn, the named script failing,
+then restored.

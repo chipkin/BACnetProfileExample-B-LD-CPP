@@ -23,6 +23,7 @@ This repository is self-contained:
 - `docs/PICS.md` - the Protocol Implementation Conformance Statement. Its
   objects-and-properties section is GENERATED from `docs/objects.json`; do not
   hand-edit between the `OBJECTS-PROPERTIES` markers.
+- `TODO.md` - open items and known limits.
 - `docs/objects.json` - the input to that generator. Update it in the same change
   as any `main.cpp` change that adds an object or a `GetProperty*` branch.
 - `submodules/cas-bacnet-stack/` - the **CAS BACnet Stack** as a git submodule
@@ -53,13 +54,13 @@ commands above.
 
 This example **requires** a stack containing the `Lighting_Command` typed
 adapters (`BACnetStack_RegisterCallbackGetPropertyLightingCommand` /
-`...SetPropertyLightingCommand`), present at the pinned commit
-(`submodules/cas-bacnet-stack` @ `69b6249f`, `6.x`). Without them,
+`...SetPropertyLightingCommand`), present in the stack submodule this repository
+builds with (`submodules/cas-bacnet-stack`, `6.x`). Without them,
 `Lighting_Command` - a **required** property of the object that *defines* this
 profile - cannot be served at all: the read hits `Unsupported datatype for
-callbacks`. Do not "fix" a build failure against an older pin by removing
-`Lighting_Command`; that would make the example non-conformant. Re-pin forward
-instead.
+callbacks`. Do not "fix" a build failure against an older stack by removing
+`Lighting_Command`; that would make the example non-conformant. Update the
+stack instead.
 
 ## Run
 
@@ -76,23 +77,27 @@ The light is commanded over BACnet, not from the keyboard.
 - Device is named "Chipkin Example B-LD"; objects use the series' colour names (the Lighting
   Output is "Jade"); vendor id 389; device instance **389016**.
 - Implement **only** what B-LD requires - DS-RP-B, DS-WP-B, DS-LO-B, DM-DDB-B,
-  DM-DOB-B, DM-DCC-B, DM-TS-B - but expose **every required property** of each
-  object for Protocol_Revision 30.
-- The profile allows "DS-BLO-B **or** DS-LO-B" and "DM-TS-B **or** DM-UTC-B". Only
-  one of each is required; this example implements the Lighting Output and local
-  TimeSync. **Do not add the other** - that is not what a profile example is for.
+  DM-DOB-B, DM-DCC-B - plus the one addition, DM-TS-B (local TimeSynchronization;
+  the corrected Annex L.11 table gives B-LD no clock BIBB, and the README marks it
+  as an addition). Expose **every required property** of each object for
+  Protocol_Revision 30.
+- The profile allows "DS-BLO-B **or** DS-LO-B". Only one is required; this
+  example implements the Lighting Output. **Do not add the Binary Lighting
+  Output**, or DM-UTC-B - that is not what a profile example is for.
 - Do **not** add COV, alarms, scheduling, or trending. A device that *supervises*
   other lights is a B-LS - a different profile with its own example.
 - The objects are **exactly the profile's set**: the Device, Lighting Output 1
-  and Network Port 1 (the B-ASC sensors and outputs were removed in v1.2.0). Do
-  not add objects back. The DM-DCC-B and TimeSynchronization code is shared with
-  other examples on purpose (the through-line rule); if you change it here, it
-  must change in every example that shares it - prefer not to.
+  and Network Port 1. Do not add other objects. The DM-DCC-B and
+  TimeSynchronization code is shared with other examples on purpose (see "Where
+  the code came from"); if you change it here, it must change in every example
+  that shares it - prefer not to.
 - The Lighting Output's `Present_Value` is **commandable**: never serve it
   yourself. Serve the `Priority_Array` slots + `Relinquish_Default` and let the
   stack resolve it.
-- **Section 1b of `main.cpp` (the lighting engine) is real BACnet behaviour;
-  section 1c is the lamp Simulation.** Keep them apart. Every write path that
+- **Section 3 of `main.cpp` (the lighting engine) is real BACnet behaviour;
+  section 4 is the lamp simulation.** Keep them apart. The engine runs each
+  operation of Table 12-67 in its own function, called from
+  `ExecuteLightingOperation()`. Every write path that
   touches the Priority_Array calls `HaltIfWriteOverrides()` first (cl.
   12.54.6.1). The test-only hook `BLD_TEST_LAMP_BURNS_OUT=1` is an environment
   variable, never a command-line option.
@@ -135,7 +140,7 @@ change reverted. Beyond them, verification is behavioural:
 
 1. Build, then run one instance on a clear UDP port. If any `AddObject` or the
    `SetPropertyWritable(Lighting_Command)` call failed, the process exits non-zero
-   - that alone catches a stack pinned without the adapters.
+   - that alone catches a stack without the adapters.
 2. With a BACnet client, **Who-Is** -> confirm **I-Am** from device 389016.
 3. **ReadProperty** every required property of every object; confirm
    `Protocol_Revision` is 30 and `Object_List` lists exactly the three objects. Pay
@@ -158,6 +163,26 @@ change reverted. Beyond them, verification is behavioural:
    (`python tools/gen-objects-properties.py BACnetProfileExample-B-LD-CPP` from
    the series root) and confirm no row comes out flagged with ⚠, then
    `... --check` to confirm the committed file matches.
+
+## Where the code came from
+
+Copy-source bookkeeping, kept here rather than in the customer-facing files
+(`main.cpp`, README, TUTORIAL, PICS):
+
+- `main.cpp` started from the series template B-SS-CPP, then B-ASC-CPP. The
+  B-ASC sensor and output objects were removed in v1.2.0.
+- This repository is the series' reference for a commandable **Lighting
+  Output**: `main.cpp` sections 3 (the engine), 5 (Out_Of_Service and
+  Reliability) and 8 (the Lighting_Command callbacks), plus the
+  Present_Value / Priority_Array wiring in `GetPropertyReal`, `GetPropertyBool`,
+  `SetPropertyReal` and `SetPropertyNull`. B-LS-CPP carries a copy; when one
+  changes, change the other.
+- It is also the reference for **DM-TS-B** (section 9, a synced date-time served
+  as Local_Date / Local_Time). B-AAC-CPP implements DM-TS-B differently (a clock
+  offset); which one the series keeps is an open series decision.
+- DeviceCommunicationControl and its password check came from B-ASC-CPP (now
+  one `PasswordAccepted()`, as in B-GW-CPP and B-BBMD-CPP).
+- `tests/discovery_test.py` is the series' discovery test from B-SS-CPP.
 
 ## Releasing
 

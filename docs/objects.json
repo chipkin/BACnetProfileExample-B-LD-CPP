@@ -75,7 +75,7 @@
         "Reliability"
       ],
       "accepted": [],
-      "note": "REAL 0-100%; commandable via a 16-slot Priority_Array (WriteProperty/DS-WP-B) AND via the typed Lighting_Command SEQUENCE (DS-LO-B). This is B-LD's canonical F-LIGHT object. The app's lighting engine (main.cpp section 1b) runs every Table 12-67 operation over time: Present_Value is the target, Tracking_Value the level being driven, In_Progress fadeActive/rampActive while it moves, Egress_Active TRUE during a warn's egress time. Reliability (optional, enabled) reports lampFailure from the lamp Simulation and is writable only while Out_Of_Service is TRUE (cl. 12.54.12); the dimming defaults and Egress_Time are writable, range-checked. Last_On_Value and Default_On_Value (required in 135-2024, cl. 12.54.44/45) are served by the app, Current_Command_Priority and Property_List by the stack"
+      "note": "REAL 0-100%; commandable via a 16-slot Priority_Array (WriteProperty/DS-WP-B) AND via the typed Lighting_Command SEQUENCE (DS-LO-B). The app's lighting engine (main.cpp section 3) runs every Table 12-67 operation over time: Present_Value is the target, Tracking_Value the level being driven, In_Progress fadeActive/rampActive while it moves, Egress_Active TRUE during a warn's egress time. Reliability (optional, enabled) reports lampFailure from the lamp simulation and is writable only while Out_Of_Service is TRUE (cl. 12.54.12); the dimming defaults and Egress_Time are writable, range-checked. Last_On_Value and Default_On_Value (required in 135-2024, cl. 12.54.44/45) are served by the app, Current_Command_Priority and Property_List by the stack"
     },
     {
       "type": "Network Port",

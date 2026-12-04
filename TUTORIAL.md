@@ -10,7 +10,7 @@ in this example is silent, and the section it lives in is
 [Add a second Lighting Output](#add-a-second-lighting-output).
 
 - [Extending the example](#extending-the-example)
-- [The lighting engine and the lamp Simulation](#the-lighting-engine-and-the-lamp-simulation)
+- [The lighting engine and the lamp simulation](#the-lighting-engine-and-the-lamp-simulation)
 - [Serving a constructed (composite) property](#serving-a-constructed-composite-property)
 - [What each object type needs you to serve](#what-each-object-type-needs-you-to-serve)
 - [A Lighting Output's required properties](#a-lighting-outputs-required-properties)
@@ -33,7 +33,9 @@ password are all in the `CHANGE ALL OF THIS BEFORE YOU SHIP` block at the top of
 name there is only the default: each unit takes its own with `--deviceName` at
 start-up, as it takes its instance with `--deviceID`. That block
 is the authoritative checklist; it is in the source rather than here so it cannot
-be skipped by someone who only reads the code.
+be skipped by someone who only reads the code. The full checklist for a new device is
+on bacnetstack.com:
+[New-device checklist](https://bacnetstack.com/documentation/getting-started/new-device-checklist/).
 
 ### Add a second Lighting Output
 
@@ -48,20 +50,19 @@ to miss and the one BTL will fail you for.
 > Here is the part that matters, and it is the opposite of what most people
 > assume: falling through a callback does **not** reliably produce an
 > error. The stack errors only for the few properties it refuses to invent -
-> `Present_Value`, `Number_Of_States`, `Relinquish_Default`, `Local_Date`,
-> `Local_Time`, and a Network Port's `APDU_Length`. For everything else it **silently substitutes a default**:
+> `Present_Value`, `Number_Of_States`, `Relinquish_Default`, `Local_Date` and
+> `Local_Time`. For everything else it **silently substitutes a default**:
 >
 > | Property | If you forget to serve it | Loud? |
 > |---|---|:--:|
 > | `Present_Value` | Error (`read-access-denied`) | yes |
-> | `Object_Name` | reads back as the string **`"undefined"`** | **no** |
+> | `Object_Name` | reads back as a placeholder, **`"Object <type>,<instance>"`** | **no** |
 > | `Tracking_Value`, `Last_On_Value`, `Default_On_Value` | read back as **`0.0`** | **no** |
 > | `Default_Fade_Time` | reads back as **`0`** - an impossible fade time | **no** |
 >
 > **Doesn't the `errorCode` out-parameter fix this?** Only if you use it, and
 > only where it is right to. Each `GetProperty*` callback ends with a
-> `uint32_t* errorCode` that the stack presets to `success` and reads only when
-> you return `false`, so you *can* turn any decline into a chosen BACnet error.
+> `uint32_t* errorCode` that the stack reads only when you return `false`, so you *can* turn any decline into a chosen BACnet error.
 > But ending every callback with `*errorCode = unknown-property` breaks the
 > device: the stack's decline-and-fabricate path is what answers required
 > properties an application is not expected to serve. Set `errorCode` only where
@@ -71,17 +72,14 @@ to miss and the one BTL will fail you for.
 >
 > It is worse than "wrong value": the object's `Property_List` **still advertises**
 > the property. So the object actively claims to have it, and then answers with a
-> default. Nothing on the wire says you forgot anything. (Up to v1.1.3 this
-> example did exactly that with `Last_On_Value` and `Default_On_Value`: listed,
-> read as `0.0`, never served.)
+> default. Nothing on the wire says you forgot anything.
 >
-> So a half-added object does not look broken; it looks **healthy**. Add two of
-> them and both report `Object_Name "undefined"` - duplicate object names inside
-> one device, which is a spec violation and a hard BTL failure that every scan
-> tool will render as a perfectly good object. **"It scanned OK" is exactly the
-> failure mode, not evidence against it.**
+> So a half-added object does not look broken; it looks **healthy**: a placeholder
+> name, a level of `0.0`, a fade time of `0`, and every scan tool renders it as a
+> perfectly good object. **"It scanned OK" is exactly how this fails, not
+> evidence against it.**
 
-The engine in section 1b holds **one** light: `g_lightingOutput` (its
+The engine in section 3 holds **one** light: `g_lightingOutput` (its
 Priority_Array), `g_engine` (its fade/ramp/egress state and Tracking_Value),
 `g_lightingCommand` (the last command) and the writable defaults. A second light
 needs its own copy of each:
@@ -114,25 +112,26 @@ Then run [`tests/discovery_test.py`](tests/README.md) (add the new object to its
 `EXPECTED_OBJECTS`): it reads every property every object lists and fails on an
 error. It cannot see a silently substituted `0.0`, so also read every property of
 Lighting Output 2 and **diff it against Lighting Output 1**. Any property that comes
-back `"undefined"` or `0` where object 1 returns something real is a step you
+back as an `"Object <type>,<instance>"` placeholder or `0` where object 1 returns something real is a step you
 missed. Because the failure is silent (see the table above), this diff is the
 only thing that catches it.
 
-## The lighting engine and the lamp Simulation
+## The lighting engine and the lamp simulation
 
 `main.cpp` keeps them apart on purpose:
 
-- **Section 1b, the engine, is real BACnet behaviour** and is what you keep. It
+- **Section 3, the engine, is real BACnet behaviour** and is what you keep. It
   turns a `Lighting_Command` into what cl. 12.54 requires over time:
   `Present_Value` is the target at once, `Tracking_Value` moves to it
   (proportionally over the fade time, or at the ramp rate), `In_Progress` is
   `fadeActive` / `rampActive` meanwhile, a warn holds the level for `Egress_Time`
-  with `Egress_Active` TRUE. `ExecuteLightingOperation()` is Table 12-67 row by
-  row, each row quoted; `HaltCommandInProgress()` and `HaltIfWriteOverrides()`
+  with `Egress_Active` TRUE. `ExecuteLightingOperation()` checks the operation and
+  calls one function per row of Table 12-67 (`LightingFadeOrRampTo()`,
+  `LightingStepUp()`, `LightingWarnRelinquish()`, ...), each row quoted; `HaltCommandInProgress()` and `HaltIfWriteOverrides()`
   are cl. 12.54.6.1. Every write path that touches the Priority_Array goes
   through `HaltIfWriteOverrides()` first - a new one must too, or a fade keeps
   running after a higher priority took the light.
-- **Section 1c, the Simulation, is what you replace.** Drive your dimming driver
+- **Section 4, the lamp simulation, is what you replace.** Drive your dimming driver
   from `g_engine.trackingValue` in `SimulationLampTick()`'s place, do the blink
   your fixture can do in `SimulationBlinkWarn()`, and set `g_lampFailed` from
   your driver's open-lamp detection. The test-only `BLD_TEST_LAMP_BURNS_OUT`
@@ -143,11 +142,10 @@ here). On hardware, call it at least as often as your dimmer can change level;
 a slower tick only makes the steps coarser - the timing comes from a monotonic
 clock, not from counting ticks.
 
-**Why the example runs the engine itself:** the CAS BACnet Stack's customer
-interface hands a `Lighting_Command` to the application as plain numbers
-(`RegisterCallbackSetPropertyLightingCommand`) and stops there. The stack has a
-Lighting Output engine of its own, but it is part of the test-tool interface,
-which a product does not ship.
+**Why the example runs the engine itself:** the stack decodes `Lighting_Command`
+and hands the numbers to the application
+(`RegisterCallbackSetPropertyLightingCommand`); the timing is the application's
+job.
 
 ## Serving a constructed (composite) property
 
@@ -193,6 +191,13 @@ It differs per type - this is the checklist, so you do not have to infer it:
 | Lighting Output | `Object_Name`, `Tracking_Value`, `Lighting_Command`, `In_Progress`, `Out_Of_Service`, `Blink_Warn_Enable`, `Egress_Time`, `Egress_Active`, `Default_Fade_Time`, `Default_Ramp_Rate`, `Default_Step_Increment`, `Relinquish_Default`, `Lighting_Command_Default_Priority`, `Last_On_Value`, `Default_On_Value` | `Present_Value` served via `Priority_Array` slots; `Reliability` (optional, enabled); no `Units` (see below) |
 | Network Port | `Object_Name`, `Out_Of_Service`, the BACnet/IP addressing (`IP_Address`, `IP_Subnet_Mask`, `BACnet_IP_UDP_Port`, ...) | see [docs/PICS.md](docs/PICS.md) |
 
+The Network Port is the object people most often get wrong: the stack cannot know
+the host's IP address, so the port reports only the addressing your callbacks
+serve, and the stack builds the port's `MAC_Address` from `IP_Address` and
+`BACnet_IP_UDP_Port`. See
+[Network Port](https://bacnetstack.com/documentation/data-links/bacnet-ip/network-port/)
+on bacnetstack.com.
+
 ## A Lighting Output's required properties
 
 Several exist on no other object in this series. Watch the units - they are not
@@ -229,7 +234,7 @@ property?" For the Lighting Output "Jade":
 | `Event_State` | not present | optional on a Lighting Output (required only with intrinsic reporting), and this example does no intrinsic reporting, so the object does not have it |
 | `Present_Value` | **you (write) / stack (read)** | `SetPropertyReal` accepts a direct write of the REAL level (0-100%); on read the **stack computes** `Present_Value` from the Priority_Array slots that `GetPropertyReal` serves (highest non-null slot, or `Relinquish_Default`) |
 | `Object_Name` | **you** | `GetPropertyCharString` |
-| `Tracking_Value`, `In_Progress`, `Egress_Active`, `Reliability`, `Default_Fade_Time`, ... | **you** | typed Get callbacks (REAL / Enumerated / Unsigned / Bool), from the engine in section 1b |
+| `Tracking_Value`, `In_Progress`, `Egress_Active`, `Reliability`, `Default_Fade_Time`, ... | **you** | typed Get callbacks (REAL / Enumerated / Unsigned / Bool), from the engine in section 3 |
 | **`Lighting_Command`** | **you, via a constructed-property adapter** | `GetPropertyLightingCommand` / `SetPropertyLightingCommand` - see [above](#serving-a-constructed-composite-property) |
 
 Every object, not just this one, is in [docs/PICS.md](docs/PICS.md).
@@ -246,15 +251,15 @@ rather than against "it looked fine in the explorer":
    (see [Keeping the PICS honest](#keeping-the-pics-honest) below). A ⚠ row is a
    required property nothing serves.
 2. Read **every** property listed for **every** object with a BACnet client, and
-   compare the value against the PICS. `"undefined"`, `no-units` and `0` are three
-   of the shapes a missed callback takes.
+   compare the value against the PICS. An `"Object <type>,<instance>"` placeholder
+   name and a `0` are the shapes a missed callback takes.
 3. Diff a new object of a type against the existing one of that type. Anything
    that differs and shouldn't is a callback that matched on instance.
 4. Confirm the services you do **not** implement are still rejected - for B-LD,
-   ReadPropertyMultiple, SubscribeCOV, and UTCTimeSynchronization (the profile
-   allows DM-TS-B *or* DM-UTC-B; this example does only DM-TS-B, and the stack
-   itself rejects a UTCTimeSynchronization request before this example's
-   callback is ever reached).
+   ReadPropertyMultiple, SubscribeCOV, and UTCTimeSynchronization (this example
+   adds DM-TS-B, local time only, and the stack itself rejects a
+   UTCTimeSynchronization request before this example's callback is ever
+   reached).
 5. Write a `Lighting_Command` with an operation that requires `target-level`
    (`fadeTo`/`rampTo`) but omit it, and confirm the write is rejected rather
    than silently accepted with no effect.
@@ -273,16 +278,14 @@ TimeSynchronization. The stack does that for you: when `main()` calls
 `BACnetStack_SetServiceEnabled(..., SERVICE_TIME_SYNCHRONIZATION, true)`, the
 stack enables both properties on the Device object, so they are in its
 `Property_List` and a `ReadProperty` of either reaches the callbacks. No
-`SetPropertyEnabled` call is needed in `main.cpp`. (Up to and including the
-example's v1.2.0 documentation this section said the two properties answered
-`unknown-property`; at this stack pin the device serves both - read them back after a
-TimeSynchronization.)
+`SetPropertyEnabled` call is needed in `main.cpp`. Read them back after a
+TimeSynchronization to see the new time.
 
 ### Keeping the PICS honest
 
 `docs/PICS.md` is partly generated. `docs/objects.json` describes each object and
-who serves which property; the series tool regenerates the object tables from it
-plus the CAS BACnet Stack's property profiles (a reference the series tool vendors):
+who serves which property; a tool in the example-series repository regenerates
+the object tables from it and the stack's own property data:
 
 ```bash
 python tools/gen-objects-properties.py BACnetProfileExample-B-LD-CPP            # rewrite
@@ -316,4 +319,4 @@ generator only checks required properties - so check those by hand.)
 | `WriteProperty Lighting_Command` accepted but the light never reaches the target level | Check the response: a `target-level` outside 0-100 %, or a `priority` outside 1-16, is rejected with `value-out-of-range`; a `fadeTo`/`rampTo` with no `target-level` is rejected the same way (Table 12-67 makes it a required field). If the write really was accepted, re-read `Present_Value` and `Current_Command_Priority` - a fadeTo written at a priority that is not in control is stored in its slot but not executed (Table 12-67). |
 | `Tracking_Value` differs from `Present_Value` | Expected while `In_Progress` is `fadeActive` or `rampActive`: `Present_Value` is the target, `Tracking_Value` the level on its way there (cl. 12.54.4, 12.54.5). They are equal again when `In_Progress` reads `idle`. |
 | `ReadProperty Local_Date` or `Local_Time` returns `unknown-property` even though `main.cpp` has `GetPropertyDate`/`GetPropertyTime` | The stack only enables them when `SERVICE_TIME_SYNCHRONIZATION` (or the UTC variant) is enabled; check that `main()` still enables it. See [Local_Date / Local_Time](#local_date--local_time-follow-timesynchronization). |
-| `UTCTimeSynchronization` is rejected | By design. This example enables only `SERVICE_TIME_SYNCHRONIZATION` (the profile allows DM-TS-B *or* DM-UTC-B, not both); the stack itself rejects the UTC variant with *"Services is not supported service=[9]"* before `main.cpp` is ever reached. |
+| `UTCTimeSynchronization` is rejected | By design. This example enables only `SERVICE_TIME_SYNCHRONIZATION` (local time; B-LD requires neither clock BIBB); the stack itself rejects the UTC variant with *"Services is not supported service=[9]"* before `main.cpp` is ever reached. |

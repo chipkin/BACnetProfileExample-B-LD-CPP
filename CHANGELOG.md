@@ -10,6 +10,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Updated to CAS BACnet Stack 6.x `83e04a2d` (6.1.2, 2026-12-02).
+- **The lighting engine runs each operation of Table 12-67 in its own function**
+  (`LightingFadeOrRampTo()`, `LightingStepUp()`, `LightingWarnRelinquish()`, ...);
+  `ExecuteLightingOperation()` checks the operation, halts what it overrides and
+  calls one of them. The behaviour is unchanged.
+- **`main.cpp` sections are numbered 1 to 11** in file order and named by what
+  they do; the internal copy notes moved to AGENTS.md ("Where the code came
+  from").
+- **One `PasswordAccepted()`** checks the DeviceCommunicationControl password.
+- **README in the series order:** a new "What is the B-LD (Lighting Device)
+  profile?", the scenario with the lamp simulation and "Two ways to drive a
+  light", the BIBB, service and object tables, the Wire Tests listed by script.
+- **Links to the stack documentation on bacnetstack.com:** the profile and BIBB
+  pages, the object types, building the examples and presets (with the B-LD
+  preset note), troubleshooting and debug logging, the new-device checklist,
+  serving property values, the property callbacks, DeviceCommunicationControl,
+  the device clock, the Network Port and the `BACnetStack_Tick()` lifecycle. The
+  README's "What is BACnet?" now points to the BACnet primer.
+- **The profile example table** links each profile to its bacnetstack.com page,
+  and names the stack issues blocked examples wait on without linking them.
+- **Plain words instead of undefined terms** ("Simulation", "BACnet Surface",
+  "Failure Mode", "Peer", "Profile Function"); the README defines the Wire Tests.
+  History notes and references to internal stack files are gone.
+- **New TODO.md** with the known gaps and what is not implemented on purpose.
+
+### Fixed
+
+- The DeviceCommunicationControl comment said an unset `errorCode` answers
+  SERVICES / success(84); at 6.1.2 it answers SECURITY / password-failure. It
+  also said "rev 24" for Protocol_Revision 30.
+- The `GetProperty*` comments, TUTORIAL.md and the PICS no longer say a declined
+  `Object_Name` reads back as "undefined" (it reads "Object <type>,<instance>"),
+  or that a Network Port's `APDU_Length` is asked for; the dead `APDU_Length`
+  branch is gone (the stack answers it for a BACnet/IP port).
+- The README, PICS and `main.cpp` no longer list DM-TS-B as required: B-LD
+  requires no clock BIBB (the corrected Annex L.11 table), so it is marked as an
+  addition. The README names the `STACK_OPTION_TIME_SYNCHRONIZATION` option the
+  B-LD preset leaves out.
+- The stack's Lighting Output timing is no longer described as part of a
+  test-tool interface: the stack decodes `Lighting_Command` and hands the numbers
+  to the application, and the timing is the application's job.
+- `ReturnCharacterString`: cut a string to `maxElementCount - 1` octets; the
+  stack refuses one that fills the whole buffer.
 
 ## [1.3.1] - 2026-11-02
 
