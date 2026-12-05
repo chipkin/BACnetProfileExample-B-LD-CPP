@@ -54,6 +54,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "Failure Mode", "Peer", "Profile Function"); the README defines the Wire Tests.
   History notes and references to internal stack files are gone.
 - **New TODO.md** with the known gaps and what is not implemented on purpose.
+- CI: the checkout no longer leaves the access token in `.git/config`
+  (`persist-credentials: false`). The Wire Tests step is named "Wire Tests": it
+  runs every script in `tests/`, not only discovery.
 
 ### Fixed
 
@@ -73,6 +76,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to the application, and the timing is the application's job.
 - `ReturnCharacterString`: cut a string to `maxElementCount - 1` octets; the
   stack refuses one that fills the whole buffer.
+- **A time sync now moves the clock the stack reads.** `SetSystemTime` sets
+  common/'s device clock (`CASExampleHelper::SetClockOffsetSeconds`), which
+  common/ hands the stack as its system time, and Local_Date / Local_Time are
+  served from it (`GetDeviceTime()`). The example kept an offset of its own that
+  only Local_Date / Local_Time used, so after a sync the stack's own time stamps
+  and COV subscription lifetimes stayed on the host clock. (Schedules and
+  Calendars already followed the sync: they read Local_Date / Local_Time.)
 
 ## [1.3.1] - 2026-11-02
 

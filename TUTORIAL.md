@@ -270,10 +270,12 @@ rather than against "it looked fine in the explorer":
 ### Local_Date / Local_Time follow TimeSynchronization
 
 `main.cpp` implements `GetPropertyDate` and `GetPropertyTime`, which read the
-device clock: the host clock plus `g_clockOffsetSeconds`. `SetSystemTime` (the
-`TimeSynchronization` handler) sets that offset to the difference between the
+device clock, common/'s `GetDeviceTime()`: the host clock plus an offset.
+`SetSystemTime` (the `TimeSynchronization` handler) sets that offset
+(`SetClockOffsetSeconds`) to the difference between the
 time it was sent and the host clock; before any sync it is 0, so the device
-reads the host clock. A real device would set its RTC instead.
+reads the host clock. common/ hands the stack the same clock, so its own time
+stamps follow a sync too. A real device would set its RTC instead.
 `Local_Date` and `Local_Time` are OPTIONAL Device properties, but Table 12-13
 footnotes 3 and 4 say they shall be present on a device that executes
 TimeSynchronization. The stack does that for you: when `main()` calls

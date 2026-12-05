@@ -125,8 +125,8 @@ Watch the units - they are inconsistent by spec: `Default_Fade_Time` and
 ## Local_Date / Local_Time
 
 `GetPropertyDate`/`GetPropertyTime` serve both from the device clock: the host
-clock plus `g_clockOffsetSeconds`, the offset the last TimeSynchronization set
-(`SetSystemTime`). You do not enable them with `BACnetStack_SetPropertyEnabled`: the stack enables both
+clock plus the offset the last TimeSynchronization set (`SetSystemTime`, through
+common/'s `SetClockOffsetSeconds`). You do not enable them with `BACnetStack_SetPropertyEnabled`: the stack enables both
 when `main()` enables `SERVICE_TIME_SYNCHRONIZATION` (Table 12-13 footnotes 3
 and 4). See
 [TUTORIAL.md](TUTORIAL.md#local_date--local_time-follow-timesynchronization).
