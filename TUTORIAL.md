@@ -27,11 +27,11 @@ The example is intentionally small so it's easy to change.
 `GetPropertyCharString`).
 
 **Change the device identity before you ship** - vendor ID, vendor name, model
-name, description, firmware revision, device name and the DeviceCommunicationControl
-password are all in the `CHANGE ALL OF THIS BEFORE YOU SHIP` block at the top of
+name, description, firmware revision and device name are all in the `CHANGE ALL OF THIS BEFORE YOU SHIP` block at the top of
 `main.cpp`, with a per-field note on each saying what to change it to. The device
 name there is only the default: each unit takes its own with `--deviceName` at
-start-up, as it takes its instance with `--deviceID`. That block
+start-up, as it takes its instance with `--deviceID`, and its
+DeviceCommunicationControl password with `--dcc-password`. That block
 is the authoritative checklist; it is in the source rather than here so it cannot
 be skipped by someone who only reads the code. The full checklist for a new device is
 on bacnetstack.com:
@@ -269,9 +269,11 @@ rather than against "it looked fine in the explorer":
 
 ### Local_Date / Local_Time follow TimeSynchronization
 
-`main.cpp` implements `GetPropertyDate` and `GetPropertyTime`, backed by
-`g_syncedDateTime`, and `SetSystemTime` (the `TimeSynchronization` handler)
-keeps that struct up to date; at start-up it is seeded from the host clock.
+`main.cpp` implements `GetPropertyDate` and `GetPropertyTime`, which read the
+device clock: the host clock plus `g_clockOffsetSeconds`. `SetSystemTime` (the
+`TimeSynchronization` handler) sets that offset to the difference between the
+time it was sent and the host clock; before any sync it is 0, so the device
+reads the host clock. A real device would set its RTC instead.
 `Local_Date` and `Local_Time` are OPTIONAL Device properties, but Table 12-13
 footnotes 3 and 4 say they shall be present on a device that executes
 TimeSynchronization. The stack does that for you: when `main()` calls

@@ -65,8 +65,8 @@ stack instead.
 ## Run
 
 ```bash
-./build/BACnetExampleBLD [--port 47808] [--deviceID 389016] [--deviceName "Chipkin Example B-LD"]   # Linux/macOS
-.\build\Release\BACnetExampleBLD.exe [--port 47808] [--deviceID 389016] [--deviceName "Chipkin Example B-LD"]   # Windows
+./build/BACnetExampleBLD [--port 47808] [--deviceID 389016] [--deviceName "Chipkin Example B-LD"] [--dcc-password <string>] [--xml]   # Linux/macOS
+.\build\Release\BACnetExampleBLD.exe [--port 47808] [--deviceID 389016] [--deviceName "Chipkin Example B-LD"] [--dcc-password <string>] [--xml]   # Windows
 ```
 
 Interactive keys while running: `h` help, `q` quit.
@@ -124,8 +124,9 @@ Watch the units - they are inconsistent by spec: `Default_Fade_Time` and
 
 ## Local_Date / Local_Time
 
-`GetPropertyDate`/`GetPropertyTime` serve both from `g_syncedDateTime`. You do
-not enable them with `BACnetStack_SetPropertyEnabled`: the stack enables both
+`GetPropertyDate`/`GetPropertyTime` serve both from the device clock: the host
+clock plus `g_clockOffsetSeconds`, the offset the last TimeSynchronization set
+(`SetSystemTime`). You do not enable them with `BACnetStack_SetPropertyEnabled`: the stack enables both
 when `main()` enables `SERVICE_TIME_SYNCHRONIZATION` (Table 12-13 footnotes 3
 and 4). See
 [TUTORIAL.md](TUTORIAL.md#local_date--local_time-follow-timesynchronization).
@@ -177,11 +178,11 @@ Copy-source bookkeeping, kept here rather than in the customer-facing files
   Present_Value / Priority_Array wiring in `GetPropertyReal`, `GetPropertyBool`,
   `SetPropertyReal` and `SetPropertyNull`. B-LS-CPP carries a copy; when one
   changes, change the other.
-- It is also the reference for **DM-TS-B** (section 9, a synced date-time served
-  as Local_Date / Local_Time). B-AAC-CPP implements DM-TS-B differently (a clock
-  offset); which one the series keeps is an open series decision.
-- DeviceCommunicationControl and its password check came from B-ASC-CPP (now
-  one `PasswordAccepted()`, as in B-GW-CPP and B-BBMD-CPP).
+- **DM-TS-B** (section 9) is the series' device clock, B-AAC-CPP's clock offset:
+  Local_Date / Local_Time read the host clock plus the offset the last
+  TimeSynchronization set (this repository first kept a synced date-time).
+- DeviceCommunicationControl came from B-ASC-CPP. It checks the `--dcc-password`
+  password with `CASExampleHelper::PasswordMatches`; `tests/dcc_test.py` covers it.
 - `tests/discovery_test.py` is the series' discovery test from B-SS-CPP.
 
 ## Releasing

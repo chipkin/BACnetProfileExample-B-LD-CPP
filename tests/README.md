@@ -67,7 +67,9 @@ run stays short; the checks sample `Tracking_Value` and `In_Progress` every
    ComplexACK. An Error, Reject, Abort or no answer prints an `[UNREADABLE]` line
    and fails the check.
 4. Network Port 1's `IP_DNS_Server`, `FD_BBMD_Address` and
-   `FD_Subscription_Lifetime` are listed and read (B-SS-CPP #20, #21, #22).
+   `FD_Subscription_Lifetime` are listed and read - the three reads Chipkin
+   BACnet Explorer found failing at stack 6.0.21; every example has the same
+   stack Network Port.
 5. Device **`Database_Revision`** reads 3: the stack adds one per object added at
    start-up (cl. 12.11), and nothing changes the object database afterwards.
 
@@ -87,15 +89,23 @@ light is started three ways, and its help is checked:
    gets an I-Have from Device 389916 with that name (DM-DOB-B).
 3. **Boundaries:** an empty name and a 256-byte name each print a warning and
    keep the default; a 255-byte name (the limit) reads back whole.
-4. **The command line:** `--help` lists `--port`, `--deviceID`, `--deviceName`
-   and `--xml`, and not `--dcc-password` (the DeviceCommunicationControl
-   password is set in `main.cpp`, not on the command line); with `--xml` the
-   console shows each frame as an XML block.
+4. **The command line:** `--help` lists `--port`, `--deviceID`, `--deviceName`,
+   `--dcc-password` and `--xml` (`dcc_test.py` covers `--dcc-password`); with
+   `--xml` the console shows each frame as an XML block.
 
 Against the binary from before `--deviceName` (2026-10-23, Windows) it fails 6
 of 12 checks (the configured name, the ready line, the Who-Has, both warnings,
 the 255-byte name); against the binary before `--xml` and the help fix, 2 of 18
 (the help lists `--dcc-password`; no XML).
+
+## `dcc_test.py` - DeviceCommunicationControl with a password (DM-DCC-B)
+
+Started with `--dcc-password olive`. **When it fails**: DISABLE_INITIATION with a
+wrong password or none is refused with SECURITY / PASSWORD_FAILURE; the
+deprecated DISABLE is refused with SERVICES / SERVICE_REQUEST_DENIED. With the
+right password, DISABLE_INITIATION is accepted and the light still answers
+ReadProperty and Who-Is; ENABLE is accepted. Started without `--dcc-password`, a
+request with no password is accepted.
 
 ## `fade_test.py` - fadeTo takes its fade time (Table 12-67, cl. 12.54.4, 12.54.5)
 

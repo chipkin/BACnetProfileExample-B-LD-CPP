@@ -39,8 +39,8 @@ identity string), change these files to match, the same way you would update
 
    Wait until it prints `FYI: Device 389016 ("Chipkin Example B-LD") ready.`
    Use port 47830, not the standard 47808, so the test does not collide with
-   other BACnet software on the machine. The shipped example has no
-   DeviceCommunicationControl password, and the project carries none.
+   other BACnet software on the machine. Started without `--dcc-password`, the
+   example requires no DeviceCommunicationControl password, and the project carries none.
    Leave it running.
 3. In a second terminal, from the root of this repository:
 

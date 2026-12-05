@@ -22,7 +22,7 @@ time - `Present_Value` is the target at once, `Tracking_Value` walks to it,
 
 > **Versions:** this document describes **example v1.3.1**, built and verified
 > against **CAS BACnet Stack 6.0.23** (`6.x` @ `1e7dffe2b`), at
-> **Protocol_Revision 30**, with the vendored `common/` helper at **v3.6.1**.
+> **Protocol_Revision 30**, with the vendored `common/` helper at **v3.7.0**.
 > Running the example prints all three - if what it prints disagrees with this
 > line, trust the program and check `CHANGELOG.md`.
 
@@ -231,8 +231,8 @@ other lights - writing to them - is a **B-LS**, a different profile.
 | WriteProperty | Commands the Lighting Output and sets its writable properties (DS-WP-B, DS-LO-B). |
 | Who-Is / I-Am | Answers Who-Is with I-Am, and broadcasts an I-Am on start-up (DM-DDB-B). |
 | Who-Has / I-Have | Answers Who-Has with I-Have (DM-DOB-B). |
-| DeviceCommunicationControl | Accepts an optional password-protected enable/disable-initiation request; the stack runs the state machine (DM-DCC-B). |
-| TimeSynchronization | Updates `Local_Date`/`Local_Time` from the request (DM-TS-B). |
+| DeviceCommunicationControl | Accepts an enable/disable-initiation request, checking the password set with `--dcc-password`; the stack runs the state machine (DM-DCC-B). |
+| TimeSynchronization | Sets the device clock that `Local_Date`/`Local_Time` read (DM-TS-B). |
 
 ### Object types
 
@@ -342,7 +342,7 @@ Expected output:
 ```
 BACnet B-LD (Lighting Device) Example - C++ v1.3.1
 CAS BACnet Stack version: 6.0.23.0
-Common helper (common/) version: 3.6.1
+Common helper (common/) version: 3.7.0
 FYI: Listening for BACnet/IP on UDP port 47808 (Network Port 1).
 TX 21 bytes to 192.168.3.255:47808 (broadcast) (Network Port 1) - Unconfirmed: I-Am
 FYI: Device 389016 ("Chipkin Example B-LD") ready. Vendor ID 389. Press 'h' for help.
@@ -373,12 +373,10 @@ firewall. To use a different port, pass `--port` (see below).
 | `--port <n>` | `47808` | UDP port to listen on (BACnet/IP). |
 | `--deviceID <n>` | `389016` | The device's BACnet instance number (BACnet requires this to be configurable). |
 | `--deviceName <text>` | `Chipkin Example B-LD` | The Device object's `Object_Name`, 1..255 bytes, no control characters. It must be unique across the BACnet internetwork, so give every unit its own (BACnet requires it to be configurable, like the instance). An invalid value prints a warning and keeps the default. |
+| `--dcc-password <string>` | none | Require this password on DeviceCommunicationControl. Prints a `FYI: ... requires a password` line at start-up (never the password). |
 | `--xml` | off | Print every received and sent BACnet message as an indented XML block instead of a one-line summary (very verbose; for protocol debugging). |
 | `--help`, `-h` | - | Show usage and exit. |
 | `--version` | - | Print the example, stack, and `common/` helper versions, then exit. |
-
-The DeviceCommunicationControl password is `DCC_PASSWORD` in `main.cpp` (empty:
-any request is accepted), not a command-line option.
 
 ### Interactive commands
 
@@ -430,6 +428,7 @@ library only.
 |---|---|
 | `discovery_test.py` | Who-Is, the Device's `Object_List` (exactly the profile's three objects), then for every object a ReadProperty of every property it lists - every read comes back as a value. |
 | `configuration_test.py` | `--deviceID`, `--deviceName`, `--help` and `--xml`. |
+| `dcc_test.py` | DeviceCommunicationControl with `--dcc-password`: a wrong or missing password is refused with PASSWORD_FAILURE, the right one accepted; disable-initiation keeps the device answering, enable restores it; with no `--dcc-password`, no password is required. |
 | `fade_test.py` | **What a B-LD is for.** A `fadeTo` takes its fade time: `Present_Value` is the target at once, `Tracking_Value` moves in proportion to the time with `In_Progress` `fadeActive`, then arrives; an omitted fade-time uses `Default_Fade_Time`. |
 | `ramp_step_test.py` | A `rampTo` keeps its rate; the four step operations step, clamp and ignore as Table 12-67 says. |
 | `stop_priority_test.py` | `stop` holds the level part-way; a higher or equal priority write halts a fade, a lower one does not. |

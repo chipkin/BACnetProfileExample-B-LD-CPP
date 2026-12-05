@@ -87,8 +87,9 @@ def parser(description):
     return arguments
 
 
-def start_light(args, label="light", environment=None):
-    return wiretest.start(args.exe, ["--port", args.port], label, environment)
+def start_light(args, label="light", environment=None, options=()):
+    """Start the example on --port, `options` added to its command line."""
+    return wiretest.start(args.exe, ["--port", args.port, *options], label, environment)
 
 
 class Light:

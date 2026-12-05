@@ -7,9 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`--dcc-password`** sets the DeviceCommunicationControl password (default
+  none: any request is accepted); `--help` lists it, and the console says at
+  start-up when one is set (never what it is).
+- **`tests/dcc_test.py`** (in the runner) covers `--dcc-password` end to end: a
+  wrong or missing password is refused with PASSWORD_FAILURE, the deprecated
+  DISABLE with SERVICE_REQUEST_DENIED; disable-initiation keeps the light
+  answering, enable restores it.
+
 ### Changed
 
 - Updated to CAS BACnet Stack 6.x `83e04a2d` (6.1.2, 2026-12-02).
+- `common/` updated to 3.7.0 (shared password check, `--help` hook).
+- **The DeviceCommunicationControl password is checked with
+  `CASExampleHelper::PasswordMatches`** against `--dcc-password`; the
+  `DCC_PASSWORD` constant and the local `PasswordAccepted()` are gone.
+- **DM-TS-B uses the series' device clock** (B-AAC-CPP's clock offset):
+  TimeSynchronization sets an offset from the host clock, and `Local_Date` /
+  `Local_Time` read the host clock plus that offset. It replaces the synced
+  date-time (`g_syncedDateTime`). A TimeSynchronization with an unspecified
+  (255) field is now ignored.
+- `tests/discovery_test.py` and `tests/README.md` describe the Network Port
+  checks instead of citing tracker issue numbers; `configuration_test.py`
+  expects `--dcc-password` in `--help`.
 - **The lighting engine runs each operation of Table 12-67 in its own function**
   (`LightingFadeOrRampTo()`, `LightingStepUp()`, `LightingWarnRelinquish()`, ...);
   `ExecuteLightingOperation()` checks the operation, halts what it overrides and
@@ -17,7 +39,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`main.cpp` sections are numbered 1 to 11** in file order and named by what
   they do; the internal copy notes moved to AGENTS.md ("Where the code came
   from").
-- **One `PasswordAccepted()`** checks the DeviceCommunicationControl password.
 - **README in the series order:** a new "What is the B-LD (Lighting Device)
   profile?", the scenario with the lamp simulation and "Two ways to drive a
   light", the BIBB, service and object tables, the Wire Tests listed by script.

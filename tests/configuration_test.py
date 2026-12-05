@@ -18,9 +18,8 @@ four times:
                                        configured instance and name; 389016 is gone
     3. invalid names (empty, 256 bytes) -> a warning, and the default name; a
        255-byte name is accepted whole
-    4. --help lists --port, --deviceID, --deviceName and --xml, and not --dcc-password
-       (the DCC password is set in main.cpp, not on the command line); --xml prints
-       each frame as XML
+    4. --help lists --port, --deviceID, --deviceName, --dcc-password and --xml;
+       --xml prints each frame as XML (dcc_test.py covers --dcc-password)
 
 Exit code 0 = every check passed.
 """
@@ -129,10 +128,8 @@ def main():
         # 4. The help lists the options this example reads, and no other; --xml does what it says.
         shown = subprocess.run([str(Path(args.exe).resolve()), "--help"], stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, text=True, timeout=20).stdout
-        for option in ("--port", "--deviceID", "--deviceName", "--xml"):
+        for option in ("--port", "--deviceID", "--deviceName", "--dcc-password", "--xml"):
             record(f"--help lists {option}", option in shown, "not listed")
-        record("--help does not list --dcc-password (the DCC password is set in main.cpp)",
-               "--dcc-password" not in shown, "listed")
         light = wiretest.start(args.exe, ["--port", args.port, "--xml"], "light")
         try:
             object_name(client, args.port, DEFAULT_INSTANCE)

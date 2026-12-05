@@ -28,9 +28,9 @@ a line has a `ref:` tag, quote it when you contact Chipkin support.
   DS-LO-B *or* DS-BLO-B, and this example implements the Lighting Output. It adds
   local TimeSynchronization (DM-TS-B), which B-LD does not require, and not the UTC
   variant.
-- **The DeviceCommunicationControl password is a constant**, `DCC_PASSWORD` in
-  `main.cpp` (empty: any request is accepted), not a command-line option. Set it
-  before you ship.
+- **The DeviceCommunicationControl password is a command-line option**
+  (`--dcc-password`, default none: any request is accepted). It shows in process
+  listings and shell history; a shipped device would keep it in protected storage.
 - **The Device's `Object_Name` and instance are set at start-up** (`--deviceName`,
   `--deviceID`), not over the network, and are not kept across a restart. Start the
   example with the same options each time. The same holds for the lighting state,
