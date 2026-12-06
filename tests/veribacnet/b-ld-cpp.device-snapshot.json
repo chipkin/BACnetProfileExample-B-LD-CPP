@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-10-22T00:41:15.303Z",
+  "capturedAt": "2026-12-06T06:02:38.503Z",
   "derivedBibbs": [
     "DM-DCC-B",
     "DM-DDB-B",
@@ -10,14 +10,16 @@
   ],
   "errors": [],
   "iam": {
+    "address": "127.0.0.1",
     "deviceInstance": 389016,
     "maxApdu": 1476,
+    "port": 47830,
     "segmentation": "both",
     "vendorId": 389
   },
   "identity": {
     "applicationSoftwareVersion": "1.3.1",
-    "firmwareRevision": "6.0.23.0",
+    "firmwareRevision": "6.1.2.0",
     "modelName": "CAS BACnet Stack Example - B-LD",
     "objectName": "Chipkin Example B-LD",
     "protocolRevision": 30,
@@ -84,7 +86,7 @@
           "status": "ok",
           "value": {
             "tag": "characterString",
-            "value": "6.0.23.0"
+            "value": "6.1.2.0"
           }
         },
         "localDate": {
@@ -92,9 +94,9 @@
           "value": {
             "tag": "date",
             "value": {
-              "day": 21,
-              "month": 10,
-              "weekday": 3,
+              "day": 5,
+              "month": 12,
+              "weekday": 6,
               "year": 2026
             }
           }
@@ -104,10 +106,10 @@
           "value": {
             "tag": "time",
             "value": {
-              "hour": 17,
+              "hour": 23,
               "hundredths": 0,
-              "minute": 41,
-              "second": 8
+              "minute": 2,
+              "second": 39
             }
           }
         },
@@ -136,7 +138,7 @@
           "status": "ok",
           "value": {
             "tag": "unsignedInt",
-            "value": 0
+            "value": 3
           }
         },
         "objectIdentifier": {
@@ -400,13 +402,10 @@
           }
         },
         "currentCommandPriority": {
-          "detail": {
-            "kind": "decode",
-            "message": "ReadProperty-ACK for lightingOutput:1 currentCommandPriority has a PropertyValue shape the decoder does not handle: {\"_context\":\"3\",\"OptionalUnsigned\":{\"NULL\":{\"_datatype\":\"0\",\"_datatypeLabel\":\"Null\"}}}",
-            "path": "rp"
-          },
-          "reason": "decode failed: ReadProperty-ACK for lightingOutput:1 currentCommandPriority has a PropertyValue shape the decoder does not handle: {\"_context\":\"3\",\"OptionalUnsigned\":{\"NULL\":{\"_datatype\":\"0\",\"_datatypeLabel\":\"Null\"}}}",
-          "status": "error"
+          "status": "ok",
+          "value": {
+            "tag": "null"
+          }
         },
         "defaultFadeTime": {
           "status": "ok",
@@ -466,13 +465,18 @@
           }
         },
         "lightingCommand": {
-          "detail": {
-            "kind": "decode",
-            "message": "ReadProperty-ACK for lightingOutput:1 lightingCommand has a PropertyValue shape the decoder does not handle: {\"_context\":\"3\",\"LightingCommand\":{\"Operation\":{\"_text\":\"none\",\"_context\":\"0\",\"_datatype\":\"9\",\"_datatypeLabel\":\"Enumerated\",\"_value\":\"0\"},\"TargetLevel\":{\"_text\":\"0.0\",\"_context\":\"3\",\"_datatype\":\"4\",\"_datatypeLabel\":\"Real\",\"_value\":\"0.0\"},\"RampRate\":{\"_text\":\"0.0\",\"_context\":\"3\",\"_datatype\":\"4\",\"_datatypeLabel\":\"Real\",\"_value\":\"0.0\"},\"StepIncrement\":{\"_text\":\"0.0\",\"_context\":\"3\",\"_datatype\":\"4\",\"_datatypeLabel\":\"Real\",\"_value\":\"0.0\"},\"FadeTime\":{\"_text\":\"0\",\"_context\":\"3\",\"_datatype\":\"2\",\"_datatypeLabel\":\"UnsignedInteger\",\"_value\":\"0\"},\"Priority\":{\"_text\":\"0\",\"_context\":\"3\",\"_datatype\":\"2\",\"_da…",
-            "path": "rp"
-          },
-          "reason": "decode failed: ReadProperty-ACK for lightingOutput:1 lightingCommand has a PropertyValue shape the decoder does not handle: {\"_context\":\"3\",\"LightingCommand\":{\"Operation\":{\"_text\":\"none\",\"_context\":\"0\",\"_datatype\":\"9\",\"_datatypeLabel\":\"Enumerated\",\"_value\":\"0\"},\"TargetLevel\":{\"_text\":\"0.0\",\"_context\":\"3\",\"_datatype\":\"4\",\"_datatypeLabel\":\"Real\",\"_value\":\"0.0\"},\"RampRate\":{\"_text\":\"0.0\",\"_context\":\"3\",\"_datatype\":\"4\",\"_datatypeLabel\":\"Real\",\"_value\":\"0.0\"},\"StepIncrement\":{\"_text\":\"0.0\",\"_context\":\"3\",\"_datatype\":\"4\",\"_datatypeLabel\":\"Real\",\"_value\":\"0.0\"},\"FadeTime\":{\"_text\":\"0\",\"_context\":\"3\",\"_datatype\":\"2\",\"_datatypeLabel\":\"UnsignedInteger\",\"_value\":\"0\"},\"Priority\":{\"_text\":\"0\",\"_context\":\"3\",\"_datatype\":\"2\",\"_da…",
-          "status": "error"
+          "status": "ok",
+          "value": {
+            "tag": "constructed",
+            "value": [
+              {
+                "operation": {
+                  "tag": "enumerated",
+                  "value": 0
+                }
+              }
+            ]
+          }
         },
         "lightingCommandDefaultPriority": {
           "status": "ok",
@@ -653,6 +657,27 @@
             "value": 47830
           }
         },
+        "bbmdAcceptFdRegistrations": {
+          "status": "ok",
+          "value": {
+            "tag": "boolean",
+            "value": false
+          }
+        },
+        "bbmdBroadcastDistributionTable": {
+          "status": "ok",
+          "value": {
+            "tag": "characterString",
+            "value": "host-specific (not recorded)"
+          }
+        },
+        "bbmdForeignDeviceTable": {
+          "status": "ok",
+          "value": {
+            "tag": "characterString",
+            "value": "host-specific (not recorded)"
+          }
+        },
         "changesPending": {
           "status": "ok",
           "value": {
@@ -669,13 +694,50 @@
           }
         },
         "commandValidationResult": {
-          "detail": {
-            "kind": "decode",
-            "message": "ReadProperty-ACK for networkPort:1 commandValidationResult has a PropertyValue shape the decoder does not handle: {\"_context\":\"3\",\"Health\":{\"Timestamp\":{\"_context\":\"0\",\"Date\":{\"_text\":\"Unspecified Month, Unspecified Day, Unspecified Year, Unspecified Day of Week\",\"_datatype\":\"10\",\"_datatypeLabel\":\"Date\",\"_day\":\"255\",\"_month\":\"255\",\"_weekday\":\"255\",\"_year\":\"255\"},\"Time\":{\"_text\":\"255:255:255.255\",\"_datatype\":\"11\",\"_datatypeLabel\":\"Time\",\"_hour\":\"255\",\"_hundredthSeconds\":\"255\",\"_minute\":\"255\",\"_second\":\"255\"}},\"Result\":{\"_context\":\"1\",\"ErrorClass\":{\"_text\":\"security\",\"_datatype\":\"9\",\"_datatypeLabel\":\"Enumerated\",\"_value\":\"4\"},\"ErrorCode\":{\"_text\":\"success\",\"_datatype\":\"9\",\"_datatypeLabel\":\"Enumerated\",\"_val…",
-            "path": "rp"
-          },
-          "reason": "decode failed: ReadProperty-ACK for networkPort:1 commandValidationResult has a PropertyValue shape the decoder does not handle: {\"_context\":\"3\",\"Health\":{\"Timestamp\":{\"_context\":\"0\",\"Date\":{\"_text\":\"Unspecified Month, Unspecified Day, Unspecified Year, Unspecified Day of Week\",\"_datatype\":\"10\",\"_datatypeLabel\":\"Date\",\"_day\":\"255\",\"_month\":\"255\",\"_weekday\":\"255\",\"_year\":\"255\"},\"Time\":{\"_text\":\"255:255:255.255\",\"_datatype\":\"11\",\"_datatypeLabel\":\"Time\",\"_hour\":\"255\",\"_hundredthSeconds\":\"255\",\"_minute\":\"255\",\"_second\":\"255\"}},\"Result\":{\"_context\":\"1\",\"ErrorClass\":{\"_text\":\"security\",\"_datatype\":\"9\",\"_datatypeLabel\":\"Enumerated\",\"_value\":\"4\"},\"ErrorCode\":{\"_text\":\"success\",\"_datatype\":\"9\",\"_datatypeLabel\":\"Enumerated\",\"_val…",
-          "status": "error"
+          "status": "ok",
+          "value": {
+            "tag": "constructed",
+            "value": [
+              {
+                "tag": "constructed",
+                "value": [
+                  {
+                    "tag": "date",
+                    "value": {
+                      "day": 255,
+                      "month": 255,
+                      "weekday": 255,
+                      "year": 2155
+                    }
+                  },
+                  {
+                    "tag": "time",
+                    "value": {
+                      "hour": 255,
+                      "hundredths": 255,
+                      "minute": 255,
+                      "second": 255
+                    }
+                  }
+                ]
+              },
+              {
+                "tag": "constructed",
+                "value": [
+                  {
+                    "name": "object",
+                    "tag": "enumerated",
+                    "value": 1
+                  },
+                  {
+                    "name": "success",
+                    "tag": "enumerated",
+                    "value": 84
+                  }
+                ]
+              }
+            ]
+          }
         },
         "fdBbmdAddress": {
           "status": "ok",
@@ -788,13 +850,6 @@
             "value": 2
           }
         },
-        "referencePort": {
-          "status": "ok",
-          "value": {
-            "tag": "unsignedInt",
-            "value": 4194303
-          }
-        },
         "reliability": {
           "status": "ok",
           "value": {
@@ -827,6 +882,9 @@
         "bacnetIpMode",
         "ipSubnetMask",
         "bacnetIpUdpPort",
+        "bbmdAcceptFdRegistrations",
+        "bbmdBroadcastDistributionTable",
+        "bbmdForeignDeviceTable",
         "changesPending",
         "command",
         "fdBbmdAddress",
@@ -837,14 +895,13 @@
         "networkNumberQuality",
         "networkType",
         "protocolLevel",
-        "referencePort",
         "commandValidationResult"
       ]
     }
   ],
   "pollPath": "rp-per-property",
   "pollWarnings": [],
-  "segmentationSupported": "segmentedBoth",
+  "segmentationSupported": "both",
   "servicesSupported": [
     "readProperty",
     "writeProperty",
