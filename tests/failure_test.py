@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: CC0-1.0
 # Public-domain example code (CC0) - see ../LICENSE.
-"""B-LD Wire Test: the Failure Modes cl. 12.54 defines (DS-LO-B).
+"""B-LD Wire Test: when it fails, as cl. 12.54 defines (DS-LO-B).
 
     python3 tests/failure_test.py [--exe build/BACnetExampleBLD] [--port 47830]
 
@@ -18,7 +18,7 @@
    whether the Present_Value or the operation of the physical output in question is
    'reliable'"; cl. 12.54.9 Status_Flags FAULT is "Logical TRUE (1) if the Reliability
    property is present and does not have a value of NO_FAULT_DETECTED". The lamp is the
-   example's Simulation; the test-only environment variable BLD_TEST_LAMP_BURNS_OUT=1
+   example's lamp simulation; the test-only environment variable BLD_TEST_LAMP_BURNS_OUT=1
    makes it burn out the first time it is switched on. The light must keep obeying
    commands - BACnet still works, the lamp does not.
 

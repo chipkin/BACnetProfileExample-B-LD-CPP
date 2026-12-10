@@ -4,11 +4,11 @@
 
 The setup, all on one host:
 
-    test client (127.0.0.1, ephemeral UDP port) - the Peer: a Python BACnet client
+    test client (127.0.0.1, ephemeral UDP port) - the client: a Python BACnet client
         |  BACnet/IP, unicast
     BACnetExampleBLD   UDP --port   Lighting Output 1 "Jade"
 
-The Peer plays the part of whatever commands the light on a real site - a lighting
+The client plays the part of whatever commands the light on a real site - a lighting
 supervisor (B-LS), a Schedule in a controller, a wall-station gateway, an operator
 workstation. It writes Lighting_Command and Present_Value and reads the light back
 over the wire exactly as those would; nothing reaches into the example any other way.
@@ -87,12 +87,13 @@ def parser(description):
     return arguments
 
 
-def start_light(args, label="light", environment=None):
-    return wiretest.start(args.exe, ["--port", args.port], label, environment)
+def start_light(args, label="light", environment=None, options=()):
+    """Start the example on --port, `options` added to its command line."""
+    return wiretest.start(args.exe, ["--port", args.port, *options], label, environment)
 
 
 class Light:
-    """Lighting Output 1 as the Peer sees it: a wiretest.Client aimed at the device.
+    """Lighting Output 1 as the client sees it: a wiretest.Client aimed at the device.
     Up to two retries after 1 s each, as a BACnet client makes (it prints [RETRY] when
     one is needed): a lost datagram must not eat a fade's sampling window."""
 

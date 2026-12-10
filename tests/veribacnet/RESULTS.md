@@ -78,8 +78,7 @@ initiates.
 | 9.22.1.6 Writing NULL to Non-commandable Properties | SKIP | The device has no writable non-commandable Present_Value (the Lighting Output's is commandable), so the BTL Test Plan skips the test. |
 
 The run used the example's shipped default, no DeviceCommunicationControl
-password: the password is a constant in `main.cpp`, empty by default, not a
-command-line option. Both TimeSynchronization tests (9.30.1.1 and 9.30.1.2)
+password: the example was started without `--dcc-password`, so none is required. Both TimeSynchronization tests (9.30.1.1 and 9.30.1.2)
 passed.
 
 No public issue has been opened for any of these.

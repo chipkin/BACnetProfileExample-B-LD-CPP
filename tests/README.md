@@ -1,7 +1,7 @@
 # B-LD Wire Tests
 
 Tests that drive the running lighting device over BACnet/IP from outside it and
-fail when its Profile Function is removed. The Profile Function, from ANSI/ASHRAE
+fail when what a B-LD is for is removed. What a B-LD is for, from ANSI/ASHRAE
 135-2024 Annex L.11.2: "A B-LD is any device that implements Binary Lighting
 Output and/or Lighting Output objects" - so the tests prove the Lighting Output
 behaves as cl. 12.54 says one does: fades and ramps take their time, stops hold,
@@ -28,19 +28,19 @@ CI (`.github/workflows/release.yml`) runs it on Linux after the smoke test. Each
 script also runs on its own with the same arguments.
 
 A `[RETRY]` line means a request went unanswered for 1 s and was sent again (the
-Peer retries twice, as a BACnet client does). On Windows the example's UDP
+client retries twice, as a BACnet client does). On Windows the example's UDP
 receive (`common/` SimpleUDP) occasionally drops a datagram when the machine is
 busy; the retry absorbs it, and the line keeps it visible.
 
 ## The setup
 
 ```
-test client (127.0.0.1, ephemeral UDP port)  - the Peer
+test client (127.0.0.1, ephemeral UDP port)  - the client
     |  BACnet/IP, unicast
 BACnetExampleBLD  UDP --port                 - Device 389016, Lighting Output 1 "Jade"
 ```
 
-The Peer is a Python BACnet client (`wiretest.Client`), never another example's
+The client is a Python BACnet client (`wiretest.Client`), never another example's
 binary. It plays whatever commands the light on a real site: a lighting
 supervisor, a Schedule, an operator workstation. It writes `Lighting_Command` (a
 `BACnetLightingCommand`, `wiretest.services.lighting_command()`) and
@@ -67,7 +67,9 @@ run stays short; the checks sample `Tracking_Value` and `In_Progress` every
    ComplexACK. An Error, Reject, Abort or no answer prints an `[UNREADABLE]` line
    and fails the check.
 4. Network Port 1's `IP_DNS_Server`, `FD_BBMD_Address` and
-   `FD_Subscription_Lifetime` are listed and read (B-SS-CPP #20, #21, #22).
+   `FD_Subscription_Lifetime` are listed and read - the three reads Chipkin
+   BACnet Explorer found failing at stack 6.0.21; every example has the same
+   stack Network Port.
 5. Device **`Database_Revision`** reads 3: the stack adds one per object added at
    start-up (cl. 12.11), and nothing changes the object database afterwards.
 
@@ -87,15 +89,23 @@ light is started three ways, and its help is checked:
    gets an I-Have from Device 389916 with that name (DM-DOB-B).
 3. **Boundaries:** an empty name and a 256-byte name each print a warning and
    keep the default; a 255-byte name (the limit) reads back whole.
-4. **The command line:** `--help` lists `--port`, `--deviceID`, `--deviceName`
-   and `--xml`, and not `--dcc-password` (the DeviceCommunicationControl
-   password is set in `main.cpp`, not on the command line); with `--xml` the
-   console shows each frame as an XML block.
+4. **The command line:** `--help` lists `--port`, `--deviceID`, `--deviceName`,
+   `--dcc-password` and `--xml` (`dcc_test.py` covers `--dcc-password`); with
+   `--xml` the console shows each frame as an XML block.
 
 Against the binary from before `--deviceName` (2026-10-23, Windows) it fails 6
 of 12 checks (the configured name, the ready line, the Who-Has, both warnings,
 the 255-byte name); against the binary before `--xml` and the help fix, 2 of 18
 (the help lists `--dcc-password`; no XML).
+
+## `dcc_test.py` - DeviceCommunicationControl with a password (DM-DCC-B)
+
+Started with `--dcc-password olive`. **When it fails**: DISABLE_INITIATION with a
+wrong password or none is refused with SECURITY / PASSWORD_FAILURE; the
+deprecated DISABLE is refused with SERVICES / SERVICE_REQUEST_DENIED. With the
+right password, DISABLE_INITIATION is accepted and the light still answers
+ReadProperty and Who-Is; ENABLE is accepted. Started without `--dcc-password`, a
+request with no password is accepted.
 
 ## `fade_test.py` - fadeTo takes its fade time (Table 12-67, cl. 12.54.4, 12.54.5)
 
@@ -144,7 +154,7 @@ acts as `warnRelinquish` without being written to the array. Then
 `Last_On_Value`, `restoreOn`, `toggleRestore` both ways, `defaultOn`, and `warn`
 (level unchanged, no egress).
 
-## `failure_test.py` - the Failure Modes (cl. 12.54.4, 12.54.6, 12.54.9, 12.54.11, 12.54.12, 12.54.16-18)
+## `failure_test.py` - when it fails (cl. 12.54.4, 12.54.6, 12.54.9, 12.54.11, 12.54.12, 12.54.16-18)
 
 1. **A bad command is refused and changes nothing**: fade-time 50 ms,
    target-level 150 %, ramp-rate 0.05 %/s, step-increment 0, operation `none`,
@@ -172,7 +182,6 @@ below covers the example's own checks.
 
 ## Results
 
-Run 2026-10-16, stack `6.x` @ `64b2cfac5` (6.0.23), example v1.2.0 - see the
-`profile-functional` commit message for the full record, including the mutation
-results (each behaviour removed from `main.cpp` in turn, the named script failing,
-then restored).
+Run 2026-10-16, stack `6.x` @ `64b2cfac5` (6.0.23), example v1.2.0, with mutation
+results: each behaviour removed from `main.cpp` in turn, the named script failing,
+then restored.
